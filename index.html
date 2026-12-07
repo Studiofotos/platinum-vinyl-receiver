@@ -152,22 +152,39 @@ body[data-deck="dj"] #badgeDj,
 body[data-deck="modern"] #badgeModern,
 body[data-deck="classic"] #badgeClassic,
 body[data-deck="kids"] #badgeKids {display:inline}
+@font-face {font-family:TimerDigits;src:url("barlow-timer.woff2") format("woff2");font-weight:700;font-display:swap}
 #playTime {
-  width:min(28vw,47vh);max-width:100%;margin:1vh 0 .45vh;
-  color:#edebff;font:650 clamp(10px,1.8vh,22px)/1.2 system-ui,sans-serif;
+  width:min(28vw,47vh);max-width:100%;box-sizing:border-box;margin:.35vh 0 .2vh;
+  padding:.55vh .9vh .65vh;color:#d9e6ff;border:1px solid #c7b49766;border-radius:.75vh;
+  background:linear-gradient(180deg,#221f2a,#11111b 25%,#171321);
+  box-shadow:inset 0 1px #fff2,0 .36vh .9vh #0007;
   font-variant-numeric:tabular-nums;
 }
 #playTime[hidden]{display:none}
 .withQueue #playTime{width:min(27vw,43vh)}
+.playTimeLabels {display:flex;justify-content:space-between;margin-bottom:.4vh}
+.playTimeClock {display:flex;align-items:baseline;gap:.55vh}
+.playTimeClock:last-child {color:#ffd878}
+.playTimeName {
+  font:750 clamp(8px,1.28vh,14px)/1 system-ui,sans-serif;
+  letter-spacing:.11em;text-transform:uppercase;opacity:.85;
+}
+.playTimeValue {
+  font:700 clamp(17px,3.55vh,37px)/.87 TimerDigits,system-ui,sans-serif;
+  letter-spacing:.015em;
+}
+#playTimeLeft {text-shadow:0 0 .7vh #ffb53b94}
 .playTimeTrack {
-  height:.48vh;border-radius:.28vh;overflow:hidden;background:#d7deff32;
+  position:relative;height:.61vh;border-radius:.18vh;overflow:hidden;background:#d7deff32;
+}
+.playTimeTrack::after {
+  content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent 0 4.5%,#140d1bd9 4.5% 5%);
 }
 #playTimeFill {
   height:100%;transform:scaleX(0);transform-origin:left;
-  background:linear-gradient(90deg,#75c7fc,#b790ff 68%,#ffe47e);
+  background:linear-gradient(90deg,#81c9ff,#c794ff 58%,#ffcc6a);
 }
-.playTimeLabels {display:flex;justify-content:space-between;margin-top:.32vh}
-#playTimeLeft {color:#ffe27a}
 #vuPanel {
   display:grid;width:min(28vw,47vh);max-width:100%;box-sizing:border-box;flex:none;gap:.55vh;
   padding:.85vh 1.05vh;border:1px solid #cad7ff4a;border-radius:1vh;
@@ -257,13 +274,21 @@ body.deckRight #leaningSleeve {--side:1;left:auto;right:calc(100% + 1.25vw)}
 .sleeveRack::before {left:4%;transform:skewY(-18deg)}
 .sleeveRack::after {right:4%;transform:skewY(18deg)}
 .sleeveRack span {
-  position:absolute;z-index:1;inset:auto 0 0;display:grid;place-items:center;height:39%;
-  transform:skewX(calc(var(--side) * 5deg));border-radius:.3vh;
-  background:linear-gradient(#a37c55 0 10%,#573a29 14%,#37241a 64%,#20150f 95%);
-  box-shadow:0 .4vh .56vh #0009,inset 0 -.16vh #180e09;
-  color:#ffe78a;font:800 clamp(9px,.8vw,16px)/1 system-ui;letter-spacing:.13em;text-transform:uppercase;
-  text-shadow:0 0 .65vh #ffc73bbb,0 1px 2px #23130a;
+  position:absolute;z-index:1;inset:auto 0 0;display:grid;place-items:center;height:48%;
+  transform:skewX(calc(var(--side) * 5deg));border-radius:.32vh;
+  background:linear-gradient(180deg,#624523 0,#352318 26%,#221815 82%,#46321f);
+  border:1px solid #e6b866c0;
+  box-shadow:0 .4vh .56vh #000a,inset 0 1px #ffdc8c61,0 0 .82vh #fabb423f;
+  color:#fff097;font:850 clamp(10px,1.66vh,19px)/1 system-ui,sans-serif;
+  letter-spacing:.10em;text-transform:uppercase;
+  text-shadow:0 0 .65vh #ffb82c,0 0 1vh #ff8e5070;
 }
+.sleeveRack span::before,.sleeveRack span::after {
+  content:"";position:absolute;top:50%;width:.38vh;height:.38vh;border-radius:50%;
+  background:#ffd56a;box-shadow:0 0 .5vh #ffb52e;transform:translateY(-50%);
+}
+.sleeveRack span::before {left:6%}
+.sleeveRack span::after {right:6%}
 #flightShadow {pointer-events:none}
 body.controlsOpen #leaningSleeve,body.partyFinished #leaningSleeve {visibility:hidden}
 @media(prefers-reduced-motion:reduce){#leaningSleeve{transition:none}}
@@ -511,8 +536,11 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 <aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to request a song</strong><span id="inviteHost"></span></div></aside></div>
 <div id="info"><section><aside id="noteSleeve" hidden><div id="noteBack"><div id="notePrint"><div id="notePhoto"></div></div><div id="noteSlot"><div id="notePaper"><span id="noteMessage"></span><span id="noteGuest"></span></div></div></div></aside><div class="caption" id="nowLabel" hidden>Playing now</div><h1 id="title">Platinum Jukebox</h1><p id="artist"><span id="artistName"></span><span id="year"></span></p><div id="chosen"></div></section>
 <div id="playTime" hidden>
+  <div class="playTimeLabels">
+    <div class="playTimeClock"><span class="playTimeName">Elapsed</span><span class="playTimeValue" id="playTimeElapsed"></span></div>
+    <div class="playTimeClock"><span class="playTimeValue" id="playTimeLeft"></span><span class="playTimeName">Left</span></div>
+  </div>
   <div class="playTimeTrack" aria-hidden="true"><div id="playTimeFill"></div></div>
-  <div class="playTimeLabels"><span id="playTimeElapsed" aria-label="Elapsed time"></span><span id="playTimeLeft" aria-label="Time remaining"></span></div>
 </div>
 <div id="vuPanel" role="img" aria-label="Stereo level meters" hidden>
   <div class="vu-channel" aria-hidden="true"><span>L</span><div class="vu-track"><div id="vuL" class="vu-shade"></div><div class="vu-peak"></div></div></div>
@@ -527,5 +555,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.4"></script>
+<script src="receiver.js?v=80.5"></script>
 </html>
