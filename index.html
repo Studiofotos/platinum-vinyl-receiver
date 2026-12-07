@@ -27,6 +27,18 @@ h1 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; ove
 #chosen:empty {display:none}
 #year { font-size:.8em; color:#d5c6e8 }
 #year:not(:empty)::before { content:" · " }
+#encoreBallot {background:#0d1020cf;border:1px solid #ffc95e99;border-radius:.7vw;padding:1.05vw;box-shadow:0 0 2.4vh #ffbb3930}
+#encoreTitle {color:#ffd47c;font-weight:800;font-size:1.4vw;letter-spacing:.07em;text-transform:uppercase}
+#encoreChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65vw;margin:0;padding:0;list-style:none}
+#encoreChoices li {min-width:0;display:grid;gap:.24em;font-size:1vw}
+#encoreChoices .sleeve {width:100%;aspect-ratio:1;border:1px solid #ffd28244;border-radius:.24vw;overflow:hidden;background:#20182e}
+#encoreChoices .sleeve img {width:100%;height:100%;object-fit:cover}
+#encoreChoices strong,#encoreChoices span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#encoreChoices .encore-winner {grid-column:span 3;grid-template-columns:6vw 1fr;align-items:end}
+#encoreChoices .encore-winner .sleeve {grid-row:span 2}
+#encoreChoices .encore-winner strong {font-size:1.3vw}
+#encoreChoices .encore-winner span {align-self:start}
+.withEncore #upNext {display:none}
 #upNext ol { list-style:none; margin:0; padding:0 }
 #upNext li { display:flex; gap:.8vw; align-items:center; padding:.48vh 0; border-top:1px solid #ffffff25 }
 #upNext li b { color:#ffda64; font-size:1.15vw; width:1.25em }
@@ -80,6 +92,8 @@ body.controlsOpen #invite {visibility:hidden}
 [data-deck="kids"] #lighting {filter:saturate(1.45)}
 @media(prefers-reduced-motion:reduce){.djLamp{animation:none;opacity:.65}}
 .flyingSleeve {position:fixed;left:0;top:0;z-index:3;pointer-events:none;transform-origin:0 0;will-change:transform}
+.flyingSleeve:has(img) {overflow:hidden}
+.flyingSleeve img {width:100%;height:100%;object-fit:cover}
 .flyingSleeve::after {content:"";position:absolute;inset:0;border-radius:inherit;opacity:var(--spindle-opacity,0);background:radial-gradient(circle,#ccc 0 1%,transparent 1.5%)}
 @property --glow {syntax:"<color>";inherits:true;initial-value:#514763}
 @property --reflection {syntax:"<color>";inherits:true;initial-value:#4b405e}
@@ -541,7 +555,7 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
   <div class="vu-channel" aria-hidden="true"><span>R</span><div class="vu-track"><div id="vuR" class="vu-shade"></div><div class="vu-peak"></div></div></div>
 </div>
 <aside id="approvalStrip" hidden aria-live="polite"><div id="approvalPaper"><div id="approvedSong"></div><div id="approvedGuest"></div></div></aside>
-<aside id="upNext" hidden><div class="caption">Up next</div><ol id="queueList"></ol></aside></div>
+<aside id="encoreBallot" hidden><div class="caption" id="encoreTitle"></div><ol id="encoreChoices"></ol></aside><aside id="upNext" hidden><div class="caption">Up next</div><ol id="queueList"></ol></aside></div>
 <aside id="remote" hidden aria-label="Playback controls">
   <div id="seekPanel" hidden><span id="seekTime"></span><progress id="seekBar" max="1"></progress>← −15 s　　OK to seek　　+15 s →</div>
   <div id="trackPanel" hidden><button id="previous">Previous</button><button id="next">Next</button><span id="trackStatus" role="status"></span></div>
@@ -549,5 +563,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.7"></script>
+<script src="receiver.js?v=80.8"></script>
 </html>

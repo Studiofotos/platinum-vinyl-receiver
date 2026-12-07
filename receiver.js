@@ -165,7 +165,7 @@ player.addEventListener(cast.framework.events.EventType.BREAK_CLIP_ENDED, event 
 function finishCue(id) {
   if (id === "run-out" && stage === "outro") {
     stage = "parked";
-    if (inviteQr && !hasUpcoming) {
+    if (inviteQr && !hasUpcoming && (!encoreBallot || encoreBallot.finished)) {
       partyFinished = true;
       showInvite();
     }
@@ -174,6 +174,7 @@ function finishCue(id) {
     if (!titlesReleased) advanceDeckSequence();
     clearExchange();
     stage = "landed";
+    showInvite();
   }
 }
 let cover = element("cover");
@@ -387,19 +388,25 @@ function endSleeveFlight() {
   sleeveFlight = null;
 }
 function captureNextSleeve(media) {
-  const row = element("queueList").firstElementChild;
-  if (!lastRecord || !row || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!lastRecord || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     hideLeaningSleeve(true);
     return;
   }
-  const [title,artist,guest] = JSON.parse(row.dataset.song);
-  if (!title || title !== media.metadata?.title || (artist || "") !== (media.metadata?.artist || "") ||
-      (guest || "") !== (media.customData?.guestName || "")) {
-    hideLeaningSleeve(true);
-    return;
+  const winningSleeve = media.customData?.encoreId && media.customData.encoreId === encoreBallot?.id
+    ? element("encoreBallot").querySelector(".encore-winner .sleeve") : null;
+  let source = winningSleeve;
+  let fromDeck = false;
+  if (!source) {
+    const row = element("queueList").firstElementChild;
+    const [title,artist,guest] = row ? JSON.parse(row.dataset.song) : [];
+    if (!title || title !== media.metadata?.title || (artist || "") !== (media.metadata?.artist || "") ||
+        (guest || "") !== (media.customData?.guestName || "")) {
+      hideLeaningSleeve(true);
+      return;
+    }
+    fromDeck = nextSleeveMode !== "off" && leaningSong === row.dataset.song && !document.body.classList.contains("controlsOpen");
+    source = fromDeck ? leaningArt : row.querySelector(".sleeve");
   }
-  const fromDeck = nextSleeveMode !== "off" && leaningSong === row.dataset.song && !document.body.classList.contains("controlsOpen");
-  const source = fromDeck ? leaningArt : row.querySelector(".sleeve");
   if (!fromDeck) hideLeaningSleeve(true);
   const rect = source.getBoundingClientRect();
   if (!rect.width || !rect.height) { hideLeaningSleeve(true); return; }
@@ -754,19 +761,59 @@ let hasUpcoming = false;
 let inviteQr = "";
 let showPartyQr = true;
 let closesAt = 0;
+let encoreBallot = null;
+let encoreSignature;
+function showEncore() {
+  const panel = element("encoreBallot");
+  const winningTrack = Boolean(encoreBallot && player.getMediaInformation()?.customData?.encoreId === encoreBallot.id);
+  const showing = Boolean(encoreBallot && !encoreBallot.finished && !(winningTrack && ["landed","music","outro"].includes(stage)));
+  panel.hidden = !showing;
+  document.body.classList.toggle("withEncore", showing);
+  if (!showing) return;
+  const signature = JSON.stringify(encoreBallot);
+  if (signature === encoreSignature) return;
+  encoreSignature = signature;
+  const winner = encoreBallot.winner;
+  element("encoreTitle").textContent = Number.isInteger(winner) ? "Encore winner" : "Vote for the encore";
+  const choices = element("encoreChoices");
+  choices.replaceChildren();
+  encoreBallot.choices.forEach((song, index) => {
+    if (Number.isInteger(winner) && index !== winner) return;
+    const choice = document.createElement("li");
+    if (index === winner) choice.className = "encore-winner";
+    const sleeve = document.createElement("div");
+    sleeve.className = "sleeve";
+    if (song.art) {
+      const image = new Image();
+      image.alt = "";
+      image.src = song.art;
+      sleeve.append(image);
+    }
+    const title = document.createElement("strong");
+    title.textContent = song.title;
+    const artist = document.createElement("span");
+    artist.textContent = song.artist;
+    choice.append(sleeve, title, artist);
+    choices.append(choice);
+  });
+}
+
 const lastOrdersSign = element("lastOrdersSign");
 const oneLastDance = element("oneLastDance");
 function updateLastOrdersSign() {
   const active = closesAt > 0 && !partyFinished;
   const finalTrack = active && !hasUpcoming && queueSignature !== undefined
     && lastRecord && displayedTrack === lastRecord && !pendingTrack
-    && stage === "music" && titlesReleased && audio.readyState >= 2 && !audio.ended;
+    && stage === "music" && titlesReleased && audio.readyState >= 2 && !audio.ended
+    && (!encoreBallot || player.getMediaInformation()?.customData?.encoreId === encoreBallot.id);
   lastOrdersSign.hidden = !active;
   oneLastDance.hidden = !finalTrack;
 }
 function showInvite() {
   updateLastOrdersSign();
-  const showQrPanel = showPartyQr && Boolean(inviteQr);
+  showEncore();
+  const voting = encoreBallot && !Number.isInteger(encoreBallot.winner) && !encoreBallot.finished && Date.now() < encoreBallot.closesAt;
+  const showQrPanel = (showPartyQr || voting) && Boolean(inviteQr);
   const featured = showQrPanel && partyFinished;
   document.body.classList.toggle("partyFinished", featured);
   element("invite").hidden = !inviteQr || (!showQrPanel && !closesAt);
@@ -775,6 +822,13 @@ function showInvite() {
   const closed = closesAt > 0 && minutes <= 0;
   element("inviteQr").hidden = closed || !showQrPanel;
   element("inviteHost").hidden = closed || !showQrPanel;
+  if (voting) {
+    element("requestHint").hidden = true;
+    element("inviteQr").hidden = false;
+    element("inviteHost").hidden = false;
+    element("inviteText").textContent = "Scan to vote for the encore";
+    return;
+  }
   if (closesAt > 0) {
     element("requestHint").hidden = true;
     element("inviteText").textContent = closed ? (featured ? "The queue has finished. Thanks for the music!" : "Requests closed · Playing out the queue") : "Last orders · Requests close in "+minutes+" min";
@@ -785,6 +839,8 @@ function showInvite() {
 setInterval(()=>{if(closesAt) showInvite()},1000);
 function setInvite(invite) {
   closesAt = Number(invite?.closesAt) || 0;
+  encoreBallot = invite?.encore?.choices?.length === 3 ? invite.encore : null;
+  if (encoreBallot?.finished && stage === "parked" && !hasUpcoming) partyFinished = true;
   const qr = typeof invite?.qr === "string" && invite.qr.startsWith("data:image/png;base64,") ? invite.qr : "";
   if (qr !== inviteQr) {
     if (qr) element("inviteQr").src = qr;
@@ -797,7 +853,7 @@ function setInvite(invite) {
 receiver.addCustomMessageListener("urn:x-cast:local.mp3android.party", event => {
   const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
   if (data?.finished) {
-    if (data.finished === lastRecord && !hasUpcoming) { partyFinished = true; showInvite(); }
+    if (data.finished === lastRecord && !hasUpcoming && (!encoreBallot || encoreBallot.finished)) { partyFinished = true; showInvite(); }
   } else setInvite(data);
 });
 let queueSignature;
