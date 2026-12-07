@@ -152,6 +152,22 @@ body[data-deck="dj"] #badgeDj,
 body[data-deck="modern"] #badgeModern,
 body[data-deck="classic"] #badgeClassic,
 body[data-deck="kids"] #badgeKids {display:inline}
+#playTime {
+  width:min(28vw,47vh);max-width:100%;margin:1vh 0 .45vh;
+  color:#edebff;font:650 clamp(10px,1.8vh,22px)/1.2 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#playTime[hidden]{display:none}
+.withQueue #playTime{width:min(27vw,43vh)}
+.playTimeTrack {
+  height:.48vh;border-radius:.28vh;overflow:hidden;background:#d7deff32;
+}
+#playTimeFill {
+  height:100%;transform:scaleX(0);transform-origin:left;
+  background:linear-gradient(90deg,#75c7fc,#b790ff 68%,#ffe47e);
+}
+.playTimeLabels {display:flex;justify-content:space-between;margin-top:.32vh}
+#playTimeLeft {color:#ffe27a}
 #vuPanel {
   display:grid;width:min(28vw,47vh);max-width:100%;box-sizing:border-box;flex:none;gap:.55vh;
   padding:.85vh 1.05vh;border:1px solid #cad7ff4a;border-radius:1vh;
@@ -494,6 +510,10 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 <div id="leaningSleeve" aria-hidden="true"><div class="sleeve"></div><div class="sleeveRack"><span>Next record</span></div></div>
 <aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to request a song</strong><span id="inviteHost"></span></div></aside></div>
 <div id="info"><section><aside id="noteSleeve" hidden><div id="noteBack"><div id="notePrint"><div id="notePhoto"></div></div><div id="noteSlot"><div id="notePaper"><span id="noteMessage"></span><span id="noteGuest"></span></div></div></div></aside><div class="caption" id="nowLabel" hidden>Playing now</div><h1 id="title">Platinum Jukebox</h1><p id="artist"><span id="artistName"></span><span id="year"></span></p><div id="chosen"></div></section>
+<div id="playTime" hidden>
+  <div class="playTimeTrack" aria-hidden="true"><div id="playTimeFill"></div></div>
+  <div class="playTimeLabels"><span id="playTimeElapsed" aria-label="Elapsed time"></span><span id="playTimeLeft" aria-label="Time remaining"></span></div>
+</div>
 <div id="vuPanel" role="img" aria-label="Stereo level meters" hidden>
   <div class="vu-channel" aria-hidden="true"><span>L</span><div class="vu-track"><div id="vuL" class="vu-shade"></div><div class="vu-peak"></div></div></div>
   <div class="vu-channel" aria-hidden="true"><span>R</span><div class="vu-track"><div id="vuR" class="vu-shade"></div><div class="vu-peak"></div></div></div>
@@ -507,5 +527,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.3"></script>
+<script src="receiver.js?v=80.4"></script>
 </html>

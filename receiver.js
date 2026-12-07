@@ -916,6 +916,32 @@ player.setMessageInterceptor(cast.framework.messages.MessageType.QUEUE_UPDATE, r
   }
   return request;
 });
+const playTime = element("playTime");
+const playTimeFill = element("playTimeFill");
+const playTimeElapsed = element("playTimeElapsed");
+const playTimeLeft = element("playTimeLeft");
+let displayedProgress = -1;
+function playbackTime(seconds) {
+  const total = Math.max(0, seconds);
+  return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+function updatePlaybackTime() {
+  const duration = audio.duration;
+  const showing = stage === "music" && Number.isFinite(duration) && duration > 0 && !partyFinished
+    && player.getMediaInformation()?.contentId === lastRecord;
+  if (playTime.hidden === showing) playTime.hidden = !showing;
+  if (!showing) return;
+  const position = Math.min(duration, Math.max(0, audio.currentTime));
+  const progress = Math.round(position / duration * 1000);
+  const elapsed = playbackTime(Math.floor(position));
+  const remaining = "−" + playbackTime(Math.ceil(duration - position));
+  if (playTimeElapsed.textContent !== elapsed) playTimeElapsed.textContent = elapsed;
+  if (playTimeLeft.textContent !== remaining) playTimeLeft.textContent = remaining;
+  if (progress === displayedProgress) return;
+  playTimeFill.style.transform = "scaleX(" + progress / 1000 + ")";
+  displayedProgress = progress;
+}
+setInterval(updatePlaybackTime, 250);
 let remoteMode = "";
 let seekTarget = 0;
 let direction = "next";
