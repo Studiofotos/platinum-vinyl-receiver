@@ -802,7 +802,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.party", event => 
 });
 let queueSignature;
 function showQueue(queued) {
-  const songs = Array.isArray(queued?.upcoming) ? queued.upcoming.slice(0, 8)
+  const songs = Array.isArray(queued?.upcoming) ? queued.upcoming.slice(0, 6)
     : queued?.next && queued.nextTitle ? [{title:queued.nextTitle, artist:queued.nextArtist}] : [];
   const signature = JSON.stringify(songs);
   if (signature === queueSignature) return;
