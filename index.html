@@ -80,7 +80,7 @@ body.controlsOpen #invite {visibility:hidden}
 [data-deck="kids"] #lighting {filter:saturate(1.45)}
 @media(prefers-reduced-motion:reduce){.djLamp{animation:none;opacity:.65}}
 .flyingSleeve {position:fixed;left:0;top:0;z-index:3;pointer-events:none;transform-origin:0 0;will-change:transform}
-.flyingSleeve::after {content:"";position:absolute;inset:0;border-radius:inherit;opacity:var(--grooves,0);background:radial-gradient(circle,#ccc 0 1%,transparent 1.5%),repeating-radial-gradient(circle,transparent 0 2%,#fff2 2.1%,transparent 2.4%)}
+.flyingSleeve::after {content:"";position:absolute;inset:0;border-radius:inherit;opacity:var(--spindle-opacity,0);background:radial-gradient(circle,#ccc 0 1%,transparent 1.5%)}
 @property --glow {syntax:"<color>";inherits:true;initial-value:#514763}
 @property --reflection {syntax:"<color>";inherits:true;initial-value:#4b405e}
 body {transition:--glow 750ms ease-out}
@@ -388,8 +388,6 @@ body.mirrorTurning[data-mirror-mode="ultimate"] #arm {filter:brightness(1.09)}
 }
 body.mirrorHidden #mirrorFixture,body.mirrorHidden #mirrorReflections {display:none}
 body.groovesUnlit #cartridgeShadow {display:none}
-.groove-reflections {display:none}
-.record-grooves {stroke-opacity:var(--groove-shine,.065);stroke-width:var(--groove-width,.31);stroke:var(--groove-color,#dce5eb)}
 #lastOrdersSign {
   position:fixed; z-index:2; top:calc(5vh + 2.7vw); right:2.8vw; width:18vw;
   display:grid; gap:.44vh; padding:.95vh .64vw 1.12vh; pointer-events:none; text-align:center;
@@ -474,30 +472,12 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
       <circle cx="105" cy="110" r="31" fill="#696493"/>
       <image id="cover" x="10" y="15" width="190" height="190" preserveAspectRatio="xMidYMid slice"/>
     </g>
-    <g id="grooves" class="record-grooves" fill="none" stroke="#fff" stroke-width=".34"></g>
     <defs>
-      <linearGradient id="grooveBeam" gradientUnits="userSpaceOnUse" x1="54" y1="140" x2="105" y2="100">
-        <stop stop-color="#fff" stop-opacity="0"/>
-        <stop offset=".15" stop-color="#fff" stop-opacity="0"/>
-        <stop offset=".32" stop-color="#fff" stop-opacity=".37"/>
-        <stop offset=".48" stop-color="#fff" stop-opacity="1"/>
-        <stop offset=".57" stop-color="#fff" stop-opacity=".91"/>
-        <stop offset=".69" stop-color="#fff" stop-opacity=".48"/>
-        <stop offset=".91" stop-color="#fff" stop-opacity="0"/>
-      </linearGradient>
-      <mask id="grooveBeamMask" maskUnits="userSpaceOnUse" x="10" y="15" width="190" height="190">
-        <rect x="10" y="15" width="190" height="190" fill="url(#grooveBeam)"/>
-      </mask>
       <radialGradient id="cartridgePenumbra">
         <stop stop-color="#090709" stop-opacity=".94"/>
         <stop offset="1" stop-color="#090709" stop-opacity="0"/>
       </radialGradient>
     </defs>
-    <g id="grooveReflections" class="groove-reflections" clip-path="url(#edge)" mask="url(#grooveBeamMask)" pointer-events="none">
-      <path d="M105 15a95 95 0 1 0 0 190 95 95 0 1 0 0 -190zm0 127a32 32 0 1 1 0 -64 32 32 0 1 1 0 64z"
-            fill="#ffc789" fill-opacity=".32" fill-rule="evenodd"/>
-      <use href="#grooves" style="--groove-shine:.51;--groove-width:.40;--groove-color:#ffd7a3"/>
-    </g>
     </g><g id="outgoing"></g>
     <circle cx="105" cy="110" r="2" fill="#ccc"/>
   </g>
@@ -519,5 +499,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80"></script>
+<script src="receiver.js?v=80.1"></script>
 </html>

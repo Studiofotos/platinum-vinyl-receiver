@@ -177,13 +177,6 @@ function finishCue(id) {
   }
 }
 let cover = element("cover");
-for (let radius = 34; radius < 97; radius += 2.2) {
-  const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  ring.setAttribute("cx", "105");
-  ring.setAttribute("cy", "110");
-  ring.setAttribute("r", String(radius));
-  element("grooves").appendChild(ring);
-}
 // Older senders supply only the starting angle.
 const innerGrooveAngles = {dj:39.3, modern:36.1, classic:39.8, kids:37.2};
 const outerGrooveAngles = {dj:16.1, modern:11.4, classic:16.1, kids:12.4};
@@ -480,7 +473,7 @@ function drawSleeveFlight(t) {
   }
   copy.style.transform = "translate("+x+"px,"+y+"px) scale("+(rect.width/width+(1-rect.width/width)*grow)+","+(rect.height/height+(1-rect.height/height)*grow)+") translate(-50%,-50%)";
   copy.style.borderRadius = (8+42*grow)+"%";
-  copy.style.setProperty("--grooves",grow);
+  copy.style.setProperty("--spindle-opacity",grow);
   return true;
 }
 function clearExchange() {
