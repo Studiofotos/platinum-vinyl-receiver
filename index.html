@@ -38,7 +38,7 @@ h1 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; ove
 .track small { color:#c8c4ce; font-size:1.18vw; line-height:1.22 }
 #remote { z-index:4 }
 #nowLabel { color:#ff655f; font-size:2.05vw; font-weight:650; margin-bottom:.2em }
-#upNext .caption { color:#ffda64 }
+#upNext .caption {color:#ffe27a;font-weight:700;text-shadow:0 0 .7vh #ffb82baa,0 1px 2px #1a100a}
 #brand { position:fixed; top:4vh; right:4.5vw; display:flex; align-items:center; gap:.6vw; color:#d5d9df; font-size:1.45vw; font-weight:600; letter-spacing:.02em }
 body.deckRight #brand {right:auto;left:4.5vw}
 #brand svg { width:2.45vw; height:2.7vw }
@@ -245,7 +245,8 @@ body.deckRight #leaningSleeve {--side:1;left:auto;right:calc(100% + 1.25vw)}
   transform:skewX(calc(var(--side) * 5deg));border-radius:.3vh;
   background:linear-gradient(#a37c55 0 10%,#573a29 14%,#37241a 64%,#20150f 95%);
   box-shadow:0 .4vh .56vh #0009,inset 0 -.16vh #180e09;
-  color:#f1d49e;font:700 clamp(9px,.8vw,16px)/1 system-ui;letter-spacing:.13em;text-transform:uppercase;
+  color:#ffe78a;font:800 clamp(9px,.8vw,16px)/1 system-ui;letter-spacing:.13em;text-transform:uppercase;
+  text-shadow:0 0 .65vh #ffc73bbb,0 1px 2px #23130a;
 }
 #flightShadow {pointer-events:none}
 body.controlsOpen #leaningSleeve,body.partyFinished #leaningSleeve {visibility:hidden}
@@ -506,5 +507,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.2"></script>
+<script src="receiver.js?v=80.3"></script>
 </html>
