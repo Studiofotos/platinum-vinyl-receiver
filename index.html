@@ -92,14 +92,7 @@ body.deckRight #station {left:auto;right:var(--outer-margin)}
 body:not(.partyFinished) #invite {width:71%}
 #info {position:fixed;left:calc(var(--outer-margin) + var(--board-width) + 5vw);top:50%;transform:translateY(-50%)}
 body.deckRight #info {left:auto;right:calc(var(--outer-margin) + var(--board-width) + 5vw)}
-body {--sleeve-gap:12.5vw}
-.withQueue #info {
-  left:calc(var(--outer-margin) + var(--board-width) + var(--sleeve-gap));
-  top:calc(var(--board-top) + min(9.333333vw,16.5vh));
-  width:calc(100vw - var(--board-width) - 2 * var(--outer-margin) - var(--sleeve-gap));
-  transform:none;max-height:76vh;gap:1vh;
-}
-body.deckRight.withQueue #info {left:auto;right:calc(var(--outer-margin) + var(--board-width) + var(--sleeve-gap))}
+.withQueue #info {top:calc(var(--board-top) + min(9.333333vw,16.5vh));transform:none;max-height:76vh;gap:1vh}
 .withQueue #nowLabel {font-size:min(2.05vw,3.5vh)}
 .withQueue .track strong {font-size:min(1.55vw,2.4vh)}
 .withQueue .track small {font-size:min(1.18vw,1.85vh)}
@@ -240,11 +233,12 @@ body.ultimateLive #clubScene,body.fogLive #stageFog {display:block}
 #approvedGuest {font-size:min(1.8vw,3.15vh)}
 .withQueue #info:has(#approvalStrip:not([hidden])) #upNext {min-height:0;overflow:hidden}
 #leaningSleeve {
-  --side:-1;position:absolute;z-index:2;top:19vh;left:calc(100% + 1.25vw);
-  width:min(9vw,16vh);aspect-ratio:1;pointer-events:none;opacity:0;visibility:hidden;
+  --side:-1;--board-overhang:min(2.45vw,calc(var(--board-width) * .047));
+  position:absolute;z-index:2;top:19vh;left:calc(100% - var(--board-overhang));
+  width:min(6.55vw,11.5vh);aspect-ratio:1;pointer-events:none;opacity:0;visibility:hidden;
   perspective:90vh;perspective-origin:50% 88%;transition:opacity .32s,visibility .32s
 }
-body.deckRight #leaningSleeve {--side:1;left:auto;right:calc(100% + 1.25vw)}
+body.deckRight #leaningSleeve {--side:1;left:auto;right:calc(100% - var(--board-overhang))}
 #leaningSleeve.visible {opacity:1;visibility:visible}
 #leaningSleeve.inFlight {visibility:hidden;transition:none}
 #leaningSleeve::before {
@@ -555,5 +549,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.5"></script>
+<script src="receiver.js?v=80.6"></script>
 </html>
