@@ -1,0 +1,1249 @@
+const element = id => document.getElementById(id);
+const audio = element("audio");
+const receiver = cast.framework.CastReceiverContext.getInstance();
+const player = receiver.getPlayerManager();
+player.setMediaElement(audio);
+// Android TV can stall inside Cast's media pipeline on sub-five-second clips.
+// Keep the same breaks in the queue, but play their decoded samples locally.
+const bufferedCues = /DeviceType\/AndroidTV\b/i.test(navigator.userAgent) && typeof AudioContext === "function";
+let cueGeneration = 0;
+let soundContext;
+let activeSound;
+const soundBuffers = new Map();
+function stopSound() {
+  cueGeneration++;
+  if (activeSound) {
+    activeSound.voice?.stop();
+    activeSound.source.stop();
+  }
+}
+async function waitForLastGroove(generation) {
+  // Cast may ask for the post-roll before the last bars have played.
+  const src = audio.currentSrc;
+  while (generation === cueGeneration && src && audio.currentSrc === src &&
+         !audio.ended && Number.isFinite(audio.duration) &&
+         audio.duration - audio.currentTime > 0.04) {
+    // At handoff some receivers release the music element before firing ended.
+    if (audio.paused && player.getPlayerState() !== "PAUSED") break;
+    await new Promise(resolve => setTimeout(resolve, 35));
+  }
+}
+async function playBufferedCue(clip) {
+  if (!bufferedCues && !clip.customData?.dj) return clip;
+  const generation = cueGeneration;
+  try {
+    if (clip.id === "run-out") await waitForLastGroove(generation);
+    if (generation !== cueGeneration) return null;
+    soundContext ||= new AudioContext();
+    // A suspended receiver or failed fetch must not hold a LOAD open forever.
+    let timeout;
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Cue preparation timed out")), 4000);
+    });
+    if (!soundBuffers.has(clip.contentId)) {
+      soundBuffers.set(clip.contentId, fetch(clip.contentId).then(response => {
+        if (!response.ok) throw new Error("Cue unavailable");
+        return response.arrayBuffer();
+      }).then(bytes => soundContext.decodeAudioData(bytes)).catch(error => {
+        soundBuffers.delete(clip.contentId);
+        throw error;
+      }));
+    }
+    const dj = clip.customData?.dj;
+    const voicePromise = dj && fetch(dj).then(response => {
+      if (!response.ok) throw new Error("DJ clip unavailable");
+      return response.arrayBuffer();
+    }).then(bytes => soundContext.decodeAudioData(bytes)).catch(() => null);
+    let voiceBuffer;
+    let buffer;
+    try {
+      [buffer,,voiceBuffer] = await Promise.race([
+        Promise.all([soundBuffers.get(clip.contentId),soundContext.resume(), voicePromise]), deadline
+      ]);
+    } finally { clearTimeout(timeout); }
+    if (generation !== cueGeneration) return null;
+    const source = soundContext.createBufferSource();
+    source.buffer = buffer;
+    const voice = voiceBuffer && voiceBuffer.duration <= 12 ? soundContext.createBufferSource() : null;
+    if (voice) voice.buffer = voiceBuffer;
+    const offset = voice ? Math.max(0, voiceBuffer.duration + .5 - 3.47) : 0;
+    const gain = soundContext.createGain();
+    const syncVolume = () => { gain.gain.value = audio.muted ? 0 : audio.volume; };
+    syncVolume();
+    audio.addEventListener("volumechange", syncVolume);
+    if (voice) {
+      const changerGain = soundContext.createGain();
+      changerGain.gain.value = .36;
+      source.connect(changerGain).connect(gain);
+      voice.connect(gain);
+    } else source.connect(gain);
+    gain.connect(soundContext.destination);
+    const name = clip.id === "lead-in" ? "intro" : "outro";
+    beginCue(name);
+    const start = soundContext.currentTime + .025;
+    const sound = {source, voice, offset, start};
+    activeSound = sound;
+    await new Promise(resolve => {
+      const timer = setTimeout(() => { source.stop(); resolve(); }, (offset + buffer.duration)*1000 + 500);
+      source.onended = () => { clearTimeout(timer); resolve(); };
+      source.start(start + offset);
+      if (voice) {
+        voice.start(start + Math.max(0, 3.47 - voiceBuffer.duration - .5));
+        source.stop(start + offset + Math.min(buffer.duration, 3.68));
+      }
+    });
+    audio.removeEventListener("volumechange", syncVolume);
+    voice?.disconnect();
+    source.disconnect();
+    gain.disconnect();
+    if (activeSound === sound) {
+      activeSound = null;
+      if (generation === cueGeneration) await soundContext.suspend();
+    }
+    if (generation === cueGeneration) finishCue(clip.id);
+    return null;
+  } catch {
+    return generation === cueGeneration ? clip : null;
+  }
+}
+if (typeof AudioContext === "function" && player.getBreakManager?.()?.setBreakClipLoadInterceptor) {
+  player.getBreakManager().setBreakClipLoadInterceptor(playBufferedCue);
+  player.setMessageInterceptor(cast.framework.messages.MessageType.STOP, request => {
+    stopSound();
+    endSleeveFlight();
+    hideLeaningSleeve(true);
+    return request;
+  });
+}
+// Put the two short records on Cast's media timeline so the TV routes them
+// through the same selected output as the music, even with Bluetooth speakers.
+function addCue(media, name, position) {
+  const clip = new cast.framework.messages.BreakClip(name);
+  clip.title = name === "lead-in" ? "Jukebox record changer" : "Run-out groove";
+  clip.contentType = "audio/mpeg";
+  clip.contentId = new URL(name === "lead-in" ? (hasOutgoing ? "vinyl-intro-v52.mp3" : "vinyl-intro-v52-arrival.mp3") : "vinyl-outro-v9.mp3", location.href).href;
+  clip.contentUrl = clip.contentId;
+  if (name === "lead-in" && hasOutgoing) {
+    const dj = media.customData?.djClip;
+    if (dj && dj === new URL("shoutout", new URL(media.contentId, location.href)).href)
+      clip.customData = {dj};
+  }
+  media.breakClips.push(clip);
+  media.breaks.push(new cast.framework.messages.Break("vinyl-" + name, [name], position));
+}
+player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, request => {
+  const media = request.media;
+  if (!media) return request;
+  hideDedication();
+  pendingDedication = request.currentTime > 0 ? null : media;
+  resetBeatLighting(media);
+  stopSound();
+  endSleeveFlight();
+  extractedArrival = false;
+  partyFinished = false;
+  setInvite(media.customData?.partyInvite);
+  if (!(request.currentTime > 0)) {
+    captureNextSleeve(media);
+    prepareChange(media.contentId);
+  } else {
+    hideLeaningSleeve();
+    clearExchange();
+    pendingTrack = media.contentId;
+    stage = "music";
+  }
+  media.breaks = [];
+  media.breakClips = [];
+  if (!(request.currentTime > 0)) addCue(media, "lead-in", 0);
+  addCue(media, "run-out", -1);
+  return request;
+});
+player.addEventListener(cast.framework.events.EventType.BREAK_CLIP_STARTED, event => {
+  if (event.breakClipId === "run-out") beginCue("outro");
+  if (event.breakClipId === "lead-in") beginCue("intro");
+});
+player.addEventListener(cast.framework.events.EventType.BREAK_CLIP_ENDED, event => finishCue(event.breakClipId));
+function finishCue(id) {
+  if (id === "run-out" && stage === "outro") {
+    stage = "parked";
+    if (inviteQr && !hasUpcoming) {
+      partyFinished = true;
+      showInvite();
+    }
+  }
+  if (id === "lead-in" && stage === "intro") {
+    if (!titlesReleased) advanceDeckSequence();
+    clearExchange();
+    stage = "landed";
+  }
+}
+let cover = element("cover");
+for (let radius = 34; radius < 97; radius += 2.2) {
+  const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  ring.setAttribute("cx", "105");
+  ring.setAttribute("cy", "110");
+  ring.setAttribute("r", String(radius));
+  element("grooves").appendChild(ring);
+}
+// Older senders supply only the starting angle.
+const innerGrooveAngles = {dj:39.3, modern:36.1, classic:39.8, kids:37.2};
+const outerGrooveAngles = {dj:16.1, modern:11.4, classic:16.1, kids:12.4};
+let deckAngle = outerGrooveAngles.dj;
+let endAngle = innerGrooveAngles.dj;
+let layoutRevision = 0;
+const kidsFinishes = ["green", "red", "blue", "yellow"];
+let deckRight = false;
+let songOnSide = 1;
+let nextDeckLayout;
+function paintKidsFinish(index) {
+  const name = kidsFinishes[index];
+  const file = name === "blue" ? "kids" : "kids-" + name;
+  element("plate").setAttribute("href", "decks-" + file + ".webp");
+  document.body.dataset.finish = name;
+  document.getElementById("rooms").style.setProperty("--enamel",
+    {green:"#167158",red:"#a22c39",blue:"#215ca2",yellow:"#d4a624"}[name]);
+}
+function paintRoom(slug) {
+  document.querySelectorAll("#rooms .room").forEach(room => {
+    const lit = room.dataset.style === slug;
+    if (lit) room.classList.toggle("mirrored", document.body.classList.contains("deckRight"));
+    room.classList.toggle("lit", lit);
+  });
+}
+function setDeck(layout) {
+  if (!["dj", "modern", "classic", "kids"].includes(layout.slug)) return;
+  const changed = document.body.dataset.deck !== layout.slug;
+  if (changed) {
+    songOnSide = 1;
+    nextDeckLayout = undefined;
+  }
+  if (layout.slug === "kids") paintKidsFinish(songOnSide-1);
+  document.body.dataset.deck = layout.slug;
+  if (layout.slug === "modern" || layout.slug === "classic") {
+    deckRight = layout.slug === "classic";
+    document.body.classList.toggle("deckRight", deckRight);
+  }
+  paintRoom(layout.slug);
+  element("chassis").setAttribute("clip-path","url(#cut-"+layout.slug+")");
+  if (changed && layout.slug !== "kids") element("plate").setAttribute("href", "decks-" + layout.slug + ".webp");
+  if (changed) element("stylus").setAttribute("href", "arms-" + layout.slug + ".png");
+  element("disc").setAttribute("transform",
+    `translate(${layout.cx} ${layout.cy}) scale(${layout.rx / 95} ${layout.ry / 95}) translate(-105 -110)`);
+  element("mat").setAttribute("transform", element("disc").getAttribute("transform"));
+  element("pivot").setAttribute("transform",
+    `translate(${layout.pivotX} ${layout.pivotY}) scale(${layout.armScale})`);
+  if (sleeveFlight) sleeveFlight.matrix = null;
+  deckAngle = outerGrooveAngles[layout.slug];
+  endAngle = layout.endAngle ?? innerGrooveAngles[layout.slug];
+}
+let displayedTrack;
+async function readDeck(media) {
+  const revision = ++layoutRevision;
+  if (media?.customData?.turntable) {
+    setDeck(media.customData.turntable);
+    return;
+  }
+  try {
+    const response = await fetch("turntable.json", {cache: "no-store"});
+    if (response.ok) {
+      const layout = await response.json();
+      if (revision === layoutRevision) setDeck(layout);
+    }
+  } catch (error) { console.warn("Turntable unavailable", error); }
+}
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.turntable", event => {
+  ++layoutRevision;
+  nextDeckLayout = undefined;
+  setDeck(typeof event.data === "string" ? JSON.parse(event.data) : event.data);
+});
+readDeck();
+let lastRecord;
+let stage = "music";
+let lastArmAngle = deckAngle;
+let flightDistance = 650;
+let titlesReleased = true;
+let departureAngle = deckAngle;
+// Keep both SVG images mounted. Re-creating an outgoing image can request
+// artwork again after the sender has already retired that track's URL.
+let record = element("record");
+let spare = record.cloneNode(true);
+spare.removeAttribute("id");
+spare.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+element("outgoing").appendChild(spare);
+spare.setAttribute("opacity", "0");
+let pendingTrack;
+let hasOutgoing = false;
+let lastCueMetrics;
+let cueMetrics;
+let cueTime = 0;
+let cueSample = 0;
+let cueSampleAt = 0;
+function visualCueTime(now) {
+  if (activeSound) return Math.max(0, soundContext.currentTime - activeSound.start - activeSound.offset);
+  // Prefer the cue's own media clock when CAF exposes it on our audio element.
+  const file = stage === "intro" ? "vinyl-intro-v52" : "vinyl-outro-v9";
+  const sample = player.getBreakClipCurrentTimeSec() || 0;
+  if (audio.currentSrc.includes(file) && audio.readyState >= 2 && Math.abs(audio.currentTime-sample) <= .35) {
+    return Math.max(cueTime, audio.currentTime);
+  }
+  if (sample !== cueSample) {
+    cueSample = sample;
+    cueSampleAt = now;
+  }
+  // Some receivers expose quantised Cast times. Bridge short gaps only after
+  // playback advances; a stalled receiver must not finish the exchange early.
+  const playing = sample > 0 && player.getPlayerState() === "PLAYING";
+  const bridge = playing ? Math.min(.25, (now-cueSampleAt)/1000) : 0;
+  return Math.max(cueTime, sample + bridge);
+}
+const pendingStrips = [];
+const recentApprovalIds = new Set();
+function presentApproval() {
+  const strip = element("approvalStrip");
+  const pick = pendingStrips.shift();
+  if (!pick) return;
+  element("approvedSong").textContent = [pick.title, pick.artist].filter(Boolean).join(" · ");
+  element("approvedGuest").textContent = pick.guest ? "Requested by " + pick.guest : "Guest request approved";
+  strip.hidden = false;
+  strip.classList.add("enter");
+  setTimeout(() => {
+    strip.hidden = true;
+    strip.classList.remove("enter");
+    if (pendingStrips.length) presentApproval();
+  }, 30000);
+}
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event => {
+  let pick;
+  try { pick = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
+  if (!pick || typeof pick.id !== "string" || !pick.id || typeof pick.title !== "string" ||
+      !pick.title.trim() || recentApprovalIds.has(pick.id)) return;
+  recentApprovalIds.add(pick.id);
+  if (recentApprovalIds.size > 200) recentApprovalIds.delete(recentApprovalIds.values().next().value);
+  pendingStrips.push(pick);
+  if (element("approvalStrip").hidden) presentApproval();
+});
+function beginCue(name) {
+  if (name === "outro") { pendingDedication = null; hideDedication(); }
+  lastCueFrame = undefined;
+  cueMetrics = {name, intervals:0, totalMs:0, longestMs:0, over50ms:0};
+  cueTime = cueSample = 0;
+  cueSampleAt = performance.now();
+  stage = name;
+}
+function placeArmBehindDisc(behind) {
+  const deck = element("deck"), pivot = element("pivot"), disc = element("disc");
+  if (behind && pivot.nextElementSibling !== disc) deck.insertBefore(pivot, disc);
+  if (!behind && deck.lastElementChild !== pivot) deck.appendChild(pivot);
+}
+let sleeveFlight;
+let extractedArrival = false;
+const leaningSleeve = element("leaningSleeve");
+const leaningArt = leaningSleeve.firstElementChild;
+const flightShadow = element("flightShadow");
+let leaningSong;
+let leaningUrl;
+let nextSleeveMode = "nearEnd";
+const nextSleeveChoices = ["off", "nearEnd", "always"];
+function hideLeaningSleeve(immediate = false) {
+  leaningSong = undefined;
+  leaningSleeve.classList.remove("visible");
+  if (immediate) leaningSleeve.classList.add("inFlight");
+}
+function updateLeaningSleeve() {
+  // Retain the outgoing sleeve during run-out and until its flight takes over.
+  if (stage !== "music") return;
+  const row = element("queueList").firstElementChild;
+  const remaining = audio.duration - audio.currentTime;
+  const showNow = nextSleeveMode === "always" || Number.isFinite(remaining) && remaining <= 20;
+  // Some TVs release the music element before reporting the run-out break.
+  // Keep the already propped sleeve through that handoff.
+  const holding = leaningSong !== undefined && leaningSong === row?.dataset.song &&
+    (showNow || audio.ended || audio.readyState < 2);
+  const visible = nextSleeveMode !== "off" && row && !partyFinished && (holding || audio.readyState >= 2 &&
+    showNow && !/vinyl-(intro|outro)-v/.test(audio.currentSrc));
+  if (!visible) {
+    if (leaningSong !== undefined) hideLeaningSleeve();
+    return;
+  }
+  const url = row.querySelector(".sleeve img")?.getAttribute("src");
+  if (leaningSong === row.dataset.song && leaningUrl === url) return;
+  leaningSong = row.dataset.song;
+  if (leaningUrl !== url) {
+    leaningUrl = url;
+    leaningArt.textContent = "";
+    if (url) {
+      const image = new Image();
+      image.alt = "";
+      image.onerror = () => image.remove();
+      image.src = url;
+      leaningArt.appendChild(image);
+    }
+  }
+  leaningSleeve.classList.remove("inFlight");
+  leaningSleeve.classList.add("visible");
+}
+
+window.addEventListener("resize", () => {
+  if (sleeveFlight) sleeveFlight.matrix = null;
+});
+function endSleeveFlight() {
+  if (!sleeveFlight) return;
+  sleeveFlight.source.style.visibility = "";
+  sleeveFlight.copy?.remove();
+  flightShadow.setAttribute("opacity", "0");
+  sleeveFlight = null;
+}
+function captureNextSleeve(media) {
+  const row = element("queueList").firstElementChild;
+  if (!lastRecord || !row || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    hideLeaningSleeve(true);
+    return;
+  }
+  const [title,artist,guest] = JSON.parse(row.dataset.song);
+  if (!title || title !== media.metadata?.title || (artist || "") !== (media.metadata?.artist || "") ||
+      (guest || "") !== (media.customData?.guestName || "")) {
+    hideLeaningSleeve(true);
+    return;
+  }
+  const fromDeck = nextSleeveMode !== "off" && leaningSong === row.dataset.song && !document.body.classList.contains("controlsOpen");
+  const source = fromDeck ? leaningArt : row.querySelector(".sleeve");
+  if (!fromDeck) hideLeaningSleeve(true);
+  const rect = source.getBoundingClientRect();
+  if (!rect.width || !rect.height) { hideLeaningSleeve(true); return; }
+  if (fromDeck) {
+    extractedArrival = true;
+    sleeveFlight = {source,rect,fromDeck,towardDeck:deckRight ? 1 : -1};
+    return;
+  }
+  const copy = source.cloneNode(true);
+  copy.classList.add("flyingSleeve");
+  copy.setAttribute("aria-hidden","true");
+  copy.style.visibility = "hidden";
+  document.body.appendChild(copy);
+  sleeveFlight = {source,copy,rect,fromDeck};
+}
+
+function anchorSleeveFlight() {
+  if (!sleeveFlight) return;
+  const {source,fromDeck} = sleeveFlight;
+  if (fromDeck) return;
+  const rect = source.getBoundingClientRect();
+  if (rect.width && rect.height) sleeveFlight.rect = rect;
+  source.style.visibility = "hidden";
+}
+function drawExtractedRecord(flight, matrix, t) {
+  const {rect,towardDeck} = flight;
+  const extract = ease((t-1.45)/.53);
+  const travel = ease((t-1.98)/.63);
+  const startX = rect.left + rect.width * (.5 + towardDeck*.42*extract);
+  const startY = rect.top + rect.height * (.55-.86*extract);
+  const x = ((startX-matrix.e)/matrix.a)*(1-travel) + 105*travel;
+  const y = ((startY-matrix.f)/matrix.d)*(1-travel) + 110*travel;
+  const scale = blend(rect.width*.83/(190*matrix.a),1,travel);
+  const tilt = blend(.79,1,travel);
+  const angle = 300*ease((t-1.78)/.83);
+  record.setAttribute("opacity","1");
+  record.setAttribute("transform",`translate(${x} ${y}) scale(${scale} ${scale*tilt}) translate(-105 -110)`);
+  cover.setAttribute("transform",`rotate(${angle} 105 110)`);
+  rotation = angle;
+  flightShadow.setAttribute("cx",x+5*(1-travel));
+  flightShadow.setAttribute("cy",y+23*(1-travel));
+  flightShadow.setAttribute("rx",94*scale);
+  flightShadow.setAttribute("ry",88*scale*tilt);
+  flightShadow.setAttribute("opacity",.26*extract*(1-travel));
+  return true;
+}
+function drawSleeveFlight(t) {
+  const flight = sleeveFlight;
+  if (!flight || t < 1.45) return false;
+  if (t >= (flight.fromDeck ? 2.61 : 2.56)) { endSleeveFlight(); return false; }
+  const matrix = flight.matrix || (flight.matrix = element("disc").getScreenCTM());
+  if (!matrix || !matrix.a || !matrix.d) { endSleeveFlight(); return false; }
+  if (flight.fromDeck) return drawExtractedRecord(flight,matrix,t);
+  const {rect,copy} = flight;
+  const grow = ease((t-1.45)/0.53), travel = ease((t-1.98)/0.58);
+  const targetX = matrix.e + 105*matrix.a, targetY = matrix.f + 98*matrix.d;
+  const width = 190*matrix.a*1.12, height = 190*matrix.d*1.12;
+  const startX = rect.left + rect.width/2, startY = rect.top + rect.height/2;
+  const liftX = Math.max(width/2,Math.min(innerWidth-width/2,startX));
+  const liftY = Math.max(height/2,Math.min(innerHeight-height/2,startY));
+  const x = (startX+(liftX-startX)*grow)*(1-travel)+targetX*travel;
+  const y = (startY+(liftY-startY)*grow)*(1-travel)+targetY*travel;
+  copy.style.visibility = "visible";
+  // Rasterise the flying artwork at its landing size, even on receivers
+  // that keep a transformed element in a single low-resolution texture.
+  if (flight.width !== width || flight.height !== height) {
+    copy.style.width = width+"px";
+    copy.style.height = height+"px";
+    flight.width = width;
+    flight.height = height;
+  }
+  copy.style.transform = "translate("+x+"px,"+y+"px) scale("+(rect.width/width+(1-rect.width/width)*grow)+","+(rect.height/height+(1-rect.height/height)*grow)+") translate(-50%,-50%)";
+  copy.style.borderRadius = (8+42*grow)+"%";
+  copy.style.setProperty("--grooves",grow);
+  return true;
+}
+function clearExchange() {
+  endSleeveFlight();
+  hideLeaningSleeve(true);
+  placeArmBehindDisc(false);
+  titlesReleased = true;
+  spare.setAttribute("opacity", "0");
+  spare.removeAttribute("transform");
+  record.removeAttribute("transform");
+  record.removeAttribute("opacity");
+}
+
+
+function measureFlight() {
+  const matrix = element("disc").getScreenCTM();
+  if (matrix?.a > 0) flightDistance = deckRight
+    ? -matrix.e / matrix.a - 230 : (innerWidth-matrix.e)/matrix.a + 10;
+}
+function advanceDeckSequence() {
+  const current = document.body.dataset.deck;
+  const incoming = player.getMediaInformation()?.customData?.turntable;
+  // Build 52 sends the selected layout per track. After four Kids songs the
+  // sender can wrap back to Kids, so retain a different offered layout.
+  if (incoming && incoming.slug !== current) nextDeckLayout = incoming;
+  const kids = current === "kids";
+  if (songOnSide < (kids ? kidsFinishes.length : 3)) {
+    songOnSide++;
+    if (kids) paintKidsFinish(songOnSide-1);
+    return;
+  }
+  songOnSide = 1;
+  deckRight = !deckRight;
+  document.body.classList.toggle("deckRight", deckRight);
+  if (nextDeckLayout || incoming) setDeck(nextDeckLayout || incoming);
+  else readDeck(player.getMediaInformation());
+  nextDeckLayout = undefined;
+  measureFlight();
+}
+function prepareChange(contentId) {
+  departureAngle = lastArmAngle;
+  measureFlight();
+  titlesReleased = !lastRecord;
+  if (stage !== "waiting") {
+    [record, spare] = [spare, record];
+    cover = record.querySelector("image");
+    // Set the incoming sleeve angle while the spare disc is still hidden.
+    // Its previous painted angle and the outgoing motor phase can differ.
+    rotation = 0;
+    cover.setAttribute("transform", "rotate(0 105 110)");
+    cover.removeAttribute("href");
+    currentArt = undefined;
+    readSleeveLighting(null);
+    artworkLoaded = false;
+  }
+  pendingTrack = contentId;
+  hasOutgoing = Boolean(lastRecord);
+  record.setAttribute("opacity", "0");
+  spare.setAttribute("opacity", lastRecord ? "1" : "0");
+  spare.removeAttribute("transform");
+  stage = "waiting";
+}
+function ease(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return x*x*(3-2*x);
+}
+function blend(a, b, t) { return a + (b-a)*ease(t); }
+function flyDisc(group, visible, travel, height) {
+  const scale = 1 + 0.12*height;
+  const opacity = visible ? "1" : "0";
+  if (group.getAttribute("opacity") !== opacity) group.setAttribute("opacity", opacity);
+  if (!visible) return;
+  group.setAttribute("transform",
+    `translate(${flightDistance*travel} ${-12*height}) translate(105 110) scale(${scale}) translate(-105 -110)`);
+}
+// Moving the image slightly upward and away from its shadow makes the
+// cueing lift visible while retaining the tonearm's fixed physical pivot.
+let lastLift;
+function liftStylus(height) {
+  if (height === lastLift) return;
+  lastLift = height;
+  element("stylus").setAttribute("transform", "scale(1 " + (1-0.037*height) + ")");
+  const shadow = element("cartridgeShadow");
+  shadow.setAttribute("cy", (135 + height*4).toFixed(2));
+  shadow.setAttribute("rx", (7 + height*1.6).toFixed(2));
+  shadow.setAttribute("opacity", (.47 - height*.19).toFixed(2));
+  element("stylus").style.filter = height > 0.02
+    ? "drop-shadow(0 " + (2.5*height) + "px " + (1.3*height) + "px rgba(0,0,0,.68))" : "";
+}
+function armPosition(now) {
+  // The tip lies at (-35.5, 134) relative to its bearing. At rest it faces down.
+  const parked = -Math.atan2(35.5,134)*180/Math.PI;
+  const runout = endAngle + 3;
+  if (stage === "parked") { liftStylus(0); return parked; }
+  if (stage === "waiting") return departureAngle;
+  if (stage === "intro" || stage === "outro") {
+    const t = cueTime = visualCueTime(now);
+    if (stage === "outro") {
+      if (t < 0.96) return blend(endAngle, runout, t/0.96);
+      liftStylus(ease((t-0.96)/0.18)*(1-ease((t-1.74)/0.22)));
+      return blend(runout, parked, (t-1.14)/0.60);
+    }
+    placeArmBehindDisc(t >= 0.36 && t < 2.82);
+    const away = ease((t-0.60)/0.82);
+    const arrival = ease((t-1.72)/0.84);
+    flyDisc(spare, hasOutgoing && t < 1.42, away, ease((t-0.36)/0.24));
+    const extracting = extractedArrival;
+    if (extracting && t >= 1.45 && t < 2.03 && pendingTrack) updateMetadata();
+    if (!titlesReleased && t >= (extracting ? 2.03 : 1.45)) {
+      const wasRight = deckRight;
+      titlesReleased = true;
+      advanceDeckSequence();
+      if (extracting) {
+        hideLeaningSleeve(wasRight !== deckRight);
+        if (sleeveFlight) sleeveFlight.matrix = null;
+      }
+      anchorSleeveFlight();
+      updateMetadata();
+    }
+    const inFlight = drawSleeveFlight(t);
+    if (!inFlight || !extracting) {
+      const lifted = extracting ? 0 : 1-ease((t-2.56)/0.26);
+      flyDisc(record, !inFlight && t >= 1.72, 1-arrival, lifted);
+    }
+    const parkingLift = Math.abs(departureAngle-parked)>1
+      ? ease(t/0.07)*(1-ease((t-0.27)/0.08)) : 0;
+    const pickupLift = ease((t-2.83)/0.15)*(1-ease((t-3.30)/0.17));
+    if (t >= 3.30) applySleeveLighting();
+    liftStylus(Math.max(parkingLift,pickupLift));
+    if (t < 0.36) return blend(departureAngle, parked, (t-0.07)/0.2);
+    return blend(parked, deckAngle, (t-2.98)/0.32);
+  }
+  liftStylus(0);
+  if (stage === "landed") {
+    if (!audio.currentSrc || audio.currentSrc.includes("vinyl-intro-v52") || !(audio.duration > 0) || audio.readyState < 2 || audio.paused) return deckAngle;
+    stage = "music";
+  }
+  if (!audio.currentSrc || /vinyl-(intro|outro)-v/.test(audio.currentSrc) || !Number.isFinite(audio.duration) || audio.duration <= 0 || audio.ended) return lastArmAngle;
+  const fraction = audio.duration > 0 ? Math.min(1, audio.currentTime/audio.duration) : 0;
+  return blendLinear(fraction);
+}
+function blendLinear(fraction) {
+  return deckAngle + fraction*(endAngle-deckAngle);
+}
+let currentArt;
+let lightingKey;
+let palette;
+let paintedPalette;
+// Video thumbnails can include matching black bars inside the JPEG itself.
+function discArtScale(image) {
+  const n = 96, canvas = document.createElement("canvas");
+  canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0, n, n);
+  const pixels = ctx.getImageData(0, 0, n, n).data;
+  function pairedBars(vertical) {
+    const dark = line => {
+      let lit = 0;
+      for (let i = 0; i < n; i++) {
+        const j = (vertical ? i*n+line : line*n+i)*4;
+        if (Math.max(pixels[j],pixels[j+1],pixels[j+2]) > 25 && ++lit > 2) return false;
+      }
+      return true;
+    };
+    let start = 0, end = 0;
+    while (start < 24 && dark(start)) start++;
+    while (end < 24 && dark(n-1-end)) end++;
+    return start >= 2 && end >= 2 && Math.abs(start-end) <= 2 && Math.max(start,end) < 24
+      ? Math.max(start,end)+1 : 0;
+  }
+  const w = image.naturalWidth, h = image.naturalHeight;
+  return Math.max(1, Math.min(w,h)/Math.min(w*(1-2*pairedBars(true)/n),h*(1-2*pairedBars(false)/n)));
+}
+// Some video sleeves frame a landscape photograph on a solid square mount.
+// Measure the connected central picture so separate lettering outside it
+// does not determine the visible record diameter.
+function insetPhotoCrop(image) {
+  const w=image.naturalWidth, h=image.naturalHeight;
+  if (w < h*1.3) return null;
+  const n=96, canvas=document.createElement("canvas");
+  canvas.width=canvas.height=n;
+  const ctx=canvas.getContext("2d");
+  ctx.drawImage(image,(w-h)/2,0,h,h,0,0,n,n);
+  const data=ctx.getImageData(0,0,n,n).data;
+  const ref=(48*n+4)*4;
+  const marked=(x,y)=>{
+    const i=(y*n+x)*4;
+    return Math.max(...[0,1,2].map(c=>Math.abs(data[i+c]-data[ref+c])))>20;
+  };
+  // Require a continuous matching mount on both sides of the photograph.
+  for(let y=22;y<74;y+=2) if(marked(4,y)||marked(91,y)) return null;
+  function rowHasPhoto(y) {
+    let count=0;
+    for(let x=8;x<88;x++) if(marked(x,y)) count++;
+    return count>=22;
+  }
+  let top=48, bottom=48;
+  if (!rowHasPhoto(48)) return null;
+  while(top>0 && rowHasPhoto(top-1)) top--;
+  while(bottom<95 && rowHasPhoto(bottom+1)) bottom++;
+  if(top<9 || bottom>86 || bottom-top<38) return null;
+  let left=n,right=-1;
+  for(let y=top;y<=bottom;y++) for(let x=5;x<91;x++) {
+    if(marked(x,y)) {left=Math.min(left,x);right=Math.max(right,x);}
+  }
+  if(left<7 || right>88 || right-left<bottom-top) return null;
+  const scale=n/(bottom-top-2);
+  return {scale, dx:(48-(left+right+1)/2)*190*scale/n,
+    dy:(48-(top+bottom+1)/2)*190*scale/n};
+}
+function sizeDiscArt(scale, dx=0, dy=0) {
+  const size = 190*scale;
+  cover.setAttribute("x",105-size/2+dx);
+  cover.setAttribute("y",110-size/2+dy);
+  cover.setAttribute("width",size);
+  cover.setAttribute("height",size);
+}
+function readSleeveLighting(url) {
+  const key = lightingKey = {};
+  palette = ["#514763","#4b405e"];
+  if (!url) return;
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    if (lightingKey !== key) return;
+    try {
+      const bars = discArtScale(image);
+      const photo = bars === 1 && insetPhotoCrop(image);
+      if (photo) sizeDiscArt(photo.scale, photo.dx, photo.dy);
+      else sizeDiscArt(bars);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 24;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image,0,0,24,24);
+      const pixels = ctx.getImageData(0,0,24,24).data;
+      const bins = new Map();
+      for (let i=0; i<pixels.length; i+=4) {
+        const [r,g,b,a] = pixels.subarray(i,i+4);
+        const hi=Math.max(r,g,b), lo=Math.min(r,g,b), delta=hi-lo;
+        if (a<160 || hi<36 || delta<18) continue;
+        const hue = hi===r ? (g-b)/delta : hi===g ? 2+(b-r)/delta : 4+(r-g)/delta;
+        const bin = (Math.round(hue*2)+12)%12;
+        const v = bins.get(bin) || {bin,weight:0,r:0,g:0,b:0};
+        v.weight+=delta; v.r+=r*delta; v.g+=g*delta; v.b+=b*delta; bins.set(bin,v);
+      }
+      const ranked=[...bins.values()].sort((a,b)=>b.weight-a.weight);
+      if (ranked.length) {
+        const first=ranked[0], second=ranked.find(v=>Math.min(Math.abs(v.bin-first.bin),12-Math.abs(v.bin-first.bin))>=2) || first;
+        const tint=(v,strength)=>"rgb("+[v.r,v.g,v.b].map(n=>Math.round(Math.min(255,24+n/v.weight*strength))).join(",")+")";
+        palette=[tint(first,.95),tint(second,.68)];
+      }
+    } catch { /* Neutral lighting for unreadable artwork. */ }
+  };
+  image.src=url;
+}
+function applySleeveLighting() {
+  if (!palette || palette===paintedPalette) return;
+  paintedPalette=palette;
+  const light=element("lighting");
+  document.body.style.setProperty("--glow",palette[0]);
+  light.style.setProperty("--reflection",palette[1]);
+
+}
+let artworkLoaded = false;
+for (const image of [cover, spare.querySelector("image")]) {
+  image.addEventListener("load", () => {
+    image.removeAttribute("visibility");
+    if (image === cover) artworkLoaded = Boolean(image.getAttribute("href"));
+  });
+  image.addEventListener("error", () => {
+    image.setAttribute("visibility", "hidden");
+    if (image === cover) artworkLoaded = false;
+  });
+}
+let partyFinished = false;
+let hasUpcoming = false;
+let inviteQr = "";
+let showPartyQr = true;
+let closesAt = 0;
+const lastOrdersSign = element("lastOrdersSign");
+const oneLastDance = element("oneLastDance");
+function updateLastOrdersSign() {
+  const active = closesAt > 0 && !partyFinished;
+  const finalTrack = active && !hasUpcoming && queueSignature !== undefined
+    && lastRecord && displayedTrack === lastRecord && !pendingTrack
+    && stage === "music" && titlesReleased && audio.readyState >= 2 && !audio.ended;
+  lastOrdersSign.hidden = !active;
+  oneLastDance.hidden = !finalTrack;
+}
+function showInvite() {
+  updateLastOrdersSign();
+  const showQrPanel = showPartyQr && Boolean(inviteQr);
+  const featured = showQrPanel && partyFinished;
+  document.body.classList.toggle("partyFinished", featured);
+  element("invite").hidden = !inviteQr || (!showQrPanel && !closesAt);
+  element("requestHint").hidden = !showQrPanel || hasUpcoming || featured;
+  const minutes = Math.ceil((closesAt-Date.now())/60000);
+  const closed = closesAt > 0 && minutes <= 0;
+  element("inviteQr").hidden = closed || !showQrPanel;
+  element("inviteHost").hidden = closed || !showQrPanel;
+  if (closesAt > 0) {
+    element("requestHint").hidden = true;
+    element("inviteText").textContent = closed ? (featured ? "The queue has finished. Thanks for the music!" : "Requests closed · Playing out the queue") : "Last orders · Requests close in "+minutes+" min";
+    return;
+  }
+  element("inviteText").textContent = featured ? "The queue is empty. Choose the next song." : "Scan to request a song";
+}
+setInterval(()=>{if(closesAt) showInvite()},1000);
+function setInvite(invite) {
+  closesAt = Number(invite?.closesAt) || 0;
+  const qr = typeof invite?.qr === "string" && invite.qr.startsWith("data:image/png;base64,") ? invite.qr : "";
+  if (qr !== inviteQr) {
+    if (qr) element("inviteQr").src = qr;
+    else element("inviteQr").removeAttribute("src");
+    inviteQr = qr;
+  }
+  element("inviteHost").textContent = invite?.label || "";
+  showInvite();
+}
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.party", event => {
+  const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+  if (data?.finished) {
+    if (data.finished === lastRecord && !hasUpcoming) { partyFinished = true; showInvite(); }
+  } else setInvite(data);
+});
+let queueSignature;
+function showQueue(queued) {
+  const songs = Array.isArray(queued?.upcoming) ? queued.upcoming.slice(0, 8)
+    : queued?.next && queued.nextTitle ? [{title:queued.nextTitle, artist:queued.nextArtist}] : [];
+  const signature = JSON.stringify(songs);
+  if (signature === queueSignature) return;
+  queueSignature = signature;
+  hasUpcoming = songs.length > 0;
+  document.body.classList.toggle("withQueue",hasUpcoming);
+  showInvite();
+  const list = element("queueList");
+  const previous = new Map();
+  for (const row of list.children) {
+    const key=row.dataset.song;
+    if (!previous.has(key)) previous.set(key,[]);
+    previous.get(key).push(row.offsetTop);
+  }
+  const hadRows = list.children.length > 0;
+  list.textContent = "";
+  element("upNext").hidden = !songs.length;
+  songs.forEach((song, index) => {
+    const row = document.createElement("li");
+    const number = document.createElement("b");
+    number.textContent = index + 1;
+    const sleeve = document.createElement("div");
+    sleeve.className = "sleeve";
+    if (song.art) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.onerror = () => img.remove();
+      img.src = song.art;
+      sleeve.appendChild(img);
+    }
+    const text = document.createElement("div");
+    text.className = "track";
+    const title = document.createElement("strong"), artist = document.createElement("small");
+    title.textContent = song.title || "";
+    artist.textContent = [song.artist, song.guestName ? "Chosen by " + song.guestName : ""].filter(Boolean).join(" · ");
+    text.append(title,artist);
+    row.append(number,sleeve,text);
+    row.dataset.song = JSON.stringify([song.title,song.artist,song.guestName]);
+    list.appendChild(row);
+  });
+  Array.from(list.children).forEach(row => {
+    if (!hadRows || !row.animate) return;
+    const old = previous.get(row.dataset.song)?.shift();
+    if (old === row.offsetTop) return;
+    const from = old === undefined ? {opacity:0} : {transform:"translateY("+(old-row.offsetTop)+"px)"};
+    row.animate([from,{opacity:1,transform:"translateY(0)"}],{duration:380,easing:"ease-out"});
+  });
+}
+function updateMetadata() {
+  const media = player.getMediaInformation();
+  if (!media || (pendingTrack && media.contentId !== pendingTrack)) return;
+  pendingTrack = undefined;
+  if (titlesReleased && media?.contentId !== displayedTrack) {
+    if (!displayedTrack) readDeck(media);
+    displayedTrack = media.contentId;
+  }
+  if (media?.contentId) lastRecord = media.contentId;
+  const metadata = media?.metadata;
+  if (titlesReleased) {
+    element("title").textContent = metadata?.title || "Platinum Jukebox";
+    element("artistName").textContent = metadata?.artist || "";
+    element("nowLabel").hidden = !metadata?.title;
+    element("chosen").textContent = media.customData?.guestName ? "Chosen by " + media.customData.guestName : "";
+    element("year").textContent = media.customData?.year || "";
+    showQueue(queueFlags());
+
+  }
+  const url = metadata?.images?.[0]?.url;
+  if (media?.contentId && url !== currentArt) {
+    artworkLoaded = false;
+    cover.setAttribute("visibility", "hidden");
+    sizeDiscArt(1);
+    if (url) cover.setAttribute("href", url);
+    else cover.removeAttribute("href");
+    currentArt = url;
+    readSleeveLighting(url);
+  }
+}
+let queueUpdate;
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.queue", event => {
+  queueUpdate = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+});
+function queueFlags() {
+  const media = player.getMediaInformation();
+  return queueUpdate && queueUpdate.contentId === media?.contentId ? queueUpdate : media?.customData;
+}
+function skipTrack(direction, confirmOnTablet = false) {
+  const media = player.getMediaInformation();
+  if (media && queueFlags()?.[direction] && media.contentId.endsWith("/audio")) {
+    if (queueFlags().castControls) {
+      receiver.sendCustomMessage("urn:x-cast:local.mp3android.controls", undefined,
+        {contentId:media.contentId, direction});
+      if (confirmOnTablet) {
+        // The tablet gives every load its own URL. Its HTTP handler also
+        // checks the current entry before applying a delayed command.
+        const original = media.contentId;
+        setTimeout(() => {
+          if (player.getMediaInformation()?.contentId === original && pendingTrack !== original)
+            fetch(original.slice(0, -5) + direction, {method:"POST"}).catch(console.error);
+        }, 1500);
+      }
+      return;
+    }
+    fetch(media.contentId.slice(0, -5) + direction, {method: "POST"}).catch(console.error);
+  }
+}
+player.setMessageInterceptor(cast.framework.messages.MessageType.QUEUE_UPDATE, request => {
+  if (request.jump === 1 || request.jump === -1) {
+    skipTrack(request.jump === 1 ? "next" : "previous");
+    return null;
+  }
+  return request;
+});
+let remoteMode = "";
+let seekTarget = 0;
+let direction = "next";
+let hideTimer;
+let pendingPanelId;
+function closeControls() {
+  clearTimeout(hideTimer);
+  element("remote").hidden = true;
+  document.body.classList.remove("controlsOpen");
+  remoteMode = "";
+  pendingPanelId = undefined;
+  element("trackStatus").textContent = "";
+}
+function showControls(mode) {
+  remoteMode = mode;
+  document.body.classList.add("controlsOpen");
+  element("remote").hidden = false;
+  element("seekPanel").hidden = mode !== "seek";
+  element("trackPanel").hidden = mode !== "track";
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(closeControls, 8000);
+  if (mode === "seek") {
+    const seconds = Math.floor(seekTarget);
+    element("seekTime").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    element("seekBar").value = seekTarget / audio.duration;
+  } else {
+    const data = queueFlags();
+    for (const id of ["previous", "next"]) element(id).disabled = !data?.[id];
+    if (element(direction).disabled) direction = direction === "next" ? "previous" : "next";
+    for (const id of ["previous", "next"]) {
+      element(id).classList.toggle("selected", id === direction && !element(id).disabled);
+    }
+    if (!element(direction).disabled) element(direction).focus();
+  }
+}
+function choosePanelTrack(id) {
+  if (remoteMode !== "track" || pendingPanelId || !queueFlags()?.[id]) return;
+  pendingPanelId = id;
+  element("trackStatus").textContent = id === "next" ? "Playing next track…" : "Playing previous track…";
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(closeControls, 5000);
+  skipTrack(id, true);
+}
+for (const id of ["previous", "next"]) element(id).onclick = () => choosePanelTrack(id);
+audio.addEventListener("emptied", closeControls);
+document.addEventListener("keydown", event => {
+  const key = event.key;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key) &&
+      !(remoteMode && ["Enter", "Escape", "Backspace", "Back"].includes(key))) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat && remoteMode !== "seek") return;
+  if (key === "ArrowUp") {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      seekTarget = audio.currentTime;
+      showControls("seek");
+    }
+  } else if (key === "ArrowDown") {
+    direction = "next";
+    showControls("track");
+  } else if (key === "Enter") {
+    if (remoteMode === "seek") audio.currentTime = seekTarget;
+    if (remoteMode === "track") { choosePanelTrack(direction); return; }
+    closeControls();
+  } else if (key === "ArrowLeft" || key === "ArrowRight") {
+    const forward = key === "ArrowRight";
+    if (remoteMode === "seek") {
+      seekTarget = Math.min(audio.duration, Math.max(0, seekTarget + (forward ? 15 : -15)));
+      showControls("seek");
+    } else if (remoteMode === "track") {
+      direction = forward ? "next" : "previous";
+      showControls("track");
+    } else skipTrack(forward ? "next" : "previous");
+  } else closeControls();
+}, true);
+const availability = {};
+setInterval(() => {
+  updateMetadata();
+  const data = queueFlags();
+  for (const [direction, flag] of [["next", "QUEUE_NEXT"], ["previous", "QUEUE_PREV"]]) {
+    const enabled = Boolean(data?.[direction]);
+    const command = cast.framework.messages.Command[flag];
+    if (availability[direction] !== enabled) {
+      availability[direction] = enabled;
+      if (enabled) player.addSupportedMediaCommands(command, true);
+      else player.removeSupportedMediaCommands(command, true);
+    }
+  }
+}, 500);
+let beatTrack, beatMode = "Off", beatOpacity = 0;
+const stereoWindows = new Map();
+const vuNeedles = ["L","R"].map(channel => element("vu"+channel));
+const vuLevels = [0,0];
+function resetMeters() {
+  stereoWindows.clear();
+  element("vuPanel").hidden = true;
+  vuLevels.fill(0);
+  grooveBaseline = 0;
+  grooveEnvelope = 0;
+  vuNeedles.forEach(needle => needle.setAttribute("transform","rotate(-57 80 91)"));
+}
+function paintMeters(elapsed) {
+  if (element("vuPanel").hidden) return;
+  const ms = Math.floor(audio.currentTime * 1000);
+  const start = Math.floor(ms/12000)*12000;
+  const samples = stage === "music" && !audio.paused && !audio.ended && audio.readyState >= 2
+    ? stereoWindows.get(start) : null;
+  const index = 2*Math.floor((ms-start)/50);
+  for (let ch=0; ch<2; ch++) {
+    // The +3 mark is full travel; 0 VU corresponds to -12 dBFS RMS.
+    const target = Math.min(1,(samples?.[index+ch] || 0)/90.5);
+    const level = vuLevels[ch] + (target-vuLevels[ch])*(1-Math.exp(-elapsed/(target>vuLevels[ch]? .095:.22)));
+    const angle = (-57+114*level).toFixed(1);
+    if ((-57+114*vuLevels[ch]).toFixed(1)!==angle)
+      vuNeedles[ch].setAttribute("transform","rotate("+angle+" 80 91)");
+    vuLevels[ch]=level;
+  }
+}
+let grooveBaseline = 0;
+let grooveEnvelope = 0;
+let lastGrooveGlow = 0;
+function paintGrooveLight(elapsed) {
+  const playing = stage === "music" && !audio.paused && !audio.ended && audio.readyState >= 2;
+  const peak = playing ? Math.max(vuLevels[0], vuLevels[1]) : 0;
+  // Follow accents above the song's recent level, so loud masters can still go dark.
+  grooveBaseline += (peak - grooveBaseline) * (1 - Math.exp(-elapsed / .52));
+  const accent = Math.min(1, Math.max(0, (peak - grooveBaseline - .045) / .16));
+  const fade = grooveEnvelope * Math.exp(-elapsed / .23);
+  grooveEnvelope = Math.max(playing ? .46 * accent : 0, fade);
+  const glow = Math.round(grooveEnvelope * 64) / 64;
+  if (glow === lastGrooveGlow) return;
+  lastGrooveGlow = glow;
+  document.body.style.setProperty("--groove-peak-glow", glow);
+}
+const beatWindows = new Map();
+let smokeEnabled = false;
+let mirrorBallEnabled = true;
+let currentMirrorMode, mirrorPulse = 0;
+function paintMirrorBall(playing, pulse) {
+  const body = document.body;
+  body.classList.toggle("mirrorHidden", !mirrorBallEnabled);
+  const mode = mirrorBallEnabled && body.dataset.deck === "dj" ? beatMode.toLowerCase().split(" ")[0] : "off";
+  if (mode !== currentMirrorMode) {
+    body.dataset.mirrorMode = mode;
+    currentMirrorMode = mode;
+  }
+  body.classList.toggle("mirrorTurning",playing && mode !== "off");
+  const level = mode === "off" ? 0 : Math.round(pulse*16);
+  if (level !== mirrorPulse) {
+    mirrorPulse = level;
+    body.style.setProperty("--mirror-pulse",level/16);
+  }
+}
+function updateClubScene(playing) {
+  document.body.classList.toggle("ultimateLive",playing && beatMode === "Ultimate Party");
+  document.body.classList.toggle("fogLive",playing && smokeEnabled);
+}
+const beatLayer = element("beatLight");
+function resetBeatLighting(media) {
+  resetMeters();
+  beatTrack = media.contentId;
+  smokeEnabled = media.customData?.smoke === true;
+  document.body.classList.toggle("groovesUnlit", media.customData?.grooveLighting === false);
+  mirrorBallEnabled = media.customData?.mirrorBall !== false;
+  showPartyQr = media.customData?.showPartyQr !== false;
+  const sleeveChoice = media.customData?.nextSleeve;
+  nextSleeveMode = nextSleeveChoices.includes(sleeveChoice) ? sleeveChoice : "nearEnd";
+  updateClubScene(false);
+  beatMode = media.customData?.beatLighting || "Off";
+  paintMirrorBall(false,0);
+  beatWindows.clear();
+  beatOpacity = 0;
+  beatLayer.style.opacity = "0";
+}
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
+  const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+  if (!data || data.contentId !== beatTrack || !["Off","Subtle","Party","Ultimate Party"].includes(data.mode)) return;
+  if (Number.isSafeInteger(data.start) && data.start >= 0 && data.start % 12000 === 0 &&
+      typeof data.stereo === "string" && /^[A-Za-z0-9+/]{640}$/.test(data.stereo)) {
+    stereoWindows.set(data.start,Uint8Array.from(atob(data.stereo),c=>c.charCodeAt(0)));
+    if (stereoWindows.size>4) stereoWindows.delete(stereoWindows.keys().next().value);
+    element("vuPanel").hidden=false;
+  }
+  beatMode = data.mode;
+  smokeEnabled = data.smoke === true;
+  if (typeof data.showPartyQr === "boolean" && data.showPartyQr !== showPartyQr) {
+    showPartyQr = data.showPartyQr;
+    showInvite();
+  }
+  if (nextSleeveChoices.includes(data.nextSleeve)) {
+    nextSleeveMode = data.nextSleeve;
+    if (stage === "music") updateLeaningSleeve();
+  }
+  if (typeof data.grooveLighting === "boolean") document.body.classList.toggle("groovesUnlit", !data.grooveLighting);
+  if (typeof data.mirrorBall === "boolean") mirrorBallEnabled = data.mirrorBall;
+  if (!mirrorBallEnabled) paintMirrorBall(false,0);
+  if (beatMode === "Off") {
+    beatWindows.clear();
+    beatOpacity = 0;
+    beatLayer.style.opacity = "0";
+  } else if (Number.isSafeInteger(data.start) && data.start >= 0 && data.start % 12000 === 0 &&
+             typeof data.samples === "string" && data.samples.length === 640) {
+    beatWindows.set(data.start, Uint8Array.from(atob(data.samples), c=>c.charCodeAt(0)));
+    if (beatWindows.size > 4) beatWindows.delete(beatWindows.keys().next().value);
+  }
+});
+function paintBeat(elapsed) {
+  let target = 0;
+  const playing = stage === "music" && !audio.paused && !audio.ended && audio.readyState >= 2 &&
+    !/vinyl-(intro|outro)-v/.test(audio.currentSrc);
+  updateClubScene(playing);
+  if (beatMode !== "Off" && playing) {
+    const ms = Math.floor(audio.currentTime*1000);
+    const start = Math.floor(ms/12000)*12000;
+    const samples = beatWindows.get(start);
+    if (samples) {
+      const i = Math.floor((ms-start)/50)*2;
+      let pulse = 0;
+      for (let k = 0; k < 5; k++) {
+        const j = i-2*k;
+        if (j < 0) break;
+        const prev = j >= 2 ? samples[j-2] : (beatWindows.get(start-12000)?.[478] ?? samples[j]);
+        pulse = Math.max(pulse, (samples[j]-prev)/90 * Math.exp(-k*.45));
+      }
+      target = Math.min(1, .65*Math.min(1,pulse) + .35*samples[i+1]/220) *
+        (beatMode === "Ultimate Party" ? 1.18 : beatMode === "Party" ? .95 : .42);
+    }
+  }
+  paintMirrorBall(playing,beatOpacity);
+  if (target === 0 && beatOpacity === 0) return;
+  const blend = 1-Math.exp(-elapsed/(target>beatOpacity ? .055 : .19));
+  beatOpacity += (target-beatOpacity)*blend;
+  if (target===0 && beatOpacity<.002) beatOpacity=0;
+  beatLayer.style.opacity = beatOpacity.toFixed(3);
+}
+let rotation = 0;
+let lastFrame;
+let lastCueFrame;
+let pendingDedication;
+let dedicationTimer;
+function hideDedication() {
+  clearTimeout(dedicationTimer);
+  element("noteSleeve").hidden = true;
+}
+function showDedication(media) {
+  const message = media.customData?.dedication?.trim();
+  if (!message) return;
+  const sleeve = element("noteSleeve");
+  const messageEl = element("noteMessage");
+  messageEl.textContent = message;
+  const guest = media.customData.guestName;
+  element("noteGuest").textContent = guest ? "— " + guest : "";
+  const url = media.metadata?.images?.[0]?.url;
+  element("notePhoto").style.backgroundImage = url ? "url(" + JSON.stringify(url) + ")" : "";
+  sleeve.hidden = false;
+  const paper = element("notePaper");
+  for (let size = 7.2; size >= 2.0; size -= .2) {
+    messageEl.style.fontSize = size + "vh";
+    if (paper.scrollHeight <= paper.clientHeight && paper.scrollWidth <= paper.clientWidth) break;
+  }
+  dedicationTimer = setTimeout(hideDedication, 15000);
+}
+function render(now) {
+  const elapsed = lastFrame === undefined ? 0 : Math.min(0.1,(now-lastFrame)/1000);
+  lastFrame = now;
+  paintBeat(elapsed);
+  paintMeters(elapsed);
+  paintGrooveLight(elapsed);
+  if ((stage === "intro" || stage === "outro") && cueMetrics) {
+    if (lastCueFrame !== undefined) {
+      const gap = now-lastCueFrame;
+      cueMetrics.intervals++;
+      cueMetrics.totalMs += gap;
+      cueMetrics.longestMs = Math.max(cueMetrics.longestMs,gap);
+      if (gap > 50) cueMetrics.over50ms++;
+      lastCueMetrics = cueMetrics;
+    }
+    lastCueFrame = now;
+  }
+  const nextArmAngle = armPosition(now);
+  updateLeaningSleeve();
+  if (pendingDedication && stage === "music" && !audio.paused && !audio.ended &&
+      player.getMediaInformation()?.contentId === pendingDedication.contentId) {
+    showDedication(pendingDedication);
+    pendingDedication = null;
+  }
+  if (nextArmAngle !== lastArmAngle || !element("arm").hasAttribute("transform"))
+    element("arm").setAttribute("transform", "rotate(" + nextArmAngle + ")");
+  lastArmAngle = nextArmAngle;
+  if (stage === "music" || stage === "landed") applySleeveLighting();
+  // Keep the platter's phase across media changes. Each Cast cue has its
+  // own audio clock starting at zero, even when the platter is still turning.
+  let speed = 0;
+  if (stage === "music") speed = audio.paused && !audio.ended ? 0 : 1;
+  // Cast swaps audio sources after the lead-in. Its transient media pause
+  // is a buffer handoff; the platter has already reached playing speed.
+  if (stage === "landed") speed = player.getPlayerState() === "PAUSED" ? 0 : 1;
+  if (stage === "outro") speed = 1-ease((cueTime-1.14)/0.80);
+  if (stage === "intro") speed = ease((cueTime-2.82)/0.42);
+  rotation = (rotation + elapsed*speed*200) % 360;
+  if (speed > 0) cover.setAttribute("transform", `rotate(${rotation} 105 110)`);
+  requestAnimationFrame(render);
+}
+// A sender can check the receiver's actual artwork and animation during device testing.
+const statusChannel = "urn:x-cast:local.mp3android.vinyl.status";
+receiver.addCustomMessageListener(statusChannel, event => {
+  let request = event.data;
+  if (typeof request === "string") {
+    try { request = JSON.parse(request); } catch { return; }
+  }
+  if (request?.type !== "GET_STATUS") return;
+  receiver.sendCustomMessage(statusChannel, event.senderId, {
+    type: "VINYL_STATUS",
+    time: audio.currentTime,
+    paused: audio.paused,
+    angle: cover.getAttribute("transform"),
+    artworkLoaded,
+    dedicationVisible: !element("noteSleeve").hidden,
+    bufferedCues,
+    sound:activeSound ? soundContext.state : null,
+    transition: lastCueMetrics
+  });
+});
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.controls", () => {});
+receiver.start();
+requestAnimationFrame(render);
