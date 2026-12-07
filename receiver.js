@@ -259,6 +259,7 @@ readDeck();
 let lastRecord;
 let stage = "music";
 let lastArmAngle = deckAngle;
+let lastPaintedArm;
 let flightDistance = 650;
 let titlesReleased = true;
 let departureAngle = deckAngle;
@@ -520,6 +521,7 @@ function advanceDeckSequence() {
   measureFlight();
 }
 function prepareChange(contentId) {
+  freezePlatter();
   departureAngle = lastArmAngle;
   measureFlight();
   titlesReleased = !lastRecord;
@@ -1012,15 +1014,27 @@ setInterval(() => {
 }, 500);
 let beatTrack, beatMode = "Off", beatOpacity = 0;
 const stereoWindows = new Map();
-const vuNeedles = ["L","R"].map(channel => element("vu"+channel));
+const vuShades = ["L","R"].map(channel => element("vu"+channel));
+const vuMarkers = vuShades.map(shade => shade.nextElementSibling);
 const vuLevels = [0,0];
+const vuPeaks = [0,0];
+function updateMeterDisplay(channel, level, elapsed) {
+  const peak = Math.max(level, vuPeaks[channel] - elapsed * .66);
+  const position = Math.round(level * 200) / 2;
+  const marker = Math.round(peak * 200) / 2;
+  if (position !== Math.round(vuLevels[channel] * 200) / 2)
+    vuShades[channel].style.transform = "translateX(" + position + "%)";
+  if (marker !== Math.round(vuPeaks[channel] * 200) / 2) {
+    vuMarkers[channel].style.transform = "translateX(" + (marker - 100) + "%)";
+    vuMarkers[channel].style.opacity = marker >= 2 ? "1" : "0";
+  }
+  vuLevels[channel] = level;
+  vuPeaks[channel] = peak;
+}
 function resetMeters() {
   stereoWindows.clear();
   element("vuPanel").hidden = true;
-  vuLevels.fill(0);
-  grooveBaseline = 0;
-  grooveEnvelope = 0;
-  vuNeedles.forEach(needle => needle.setAttribute("transform","rotate(-57 80 91)"));
+  for (let ch=0; ch<2; ch++) updateMeterDisplay(ch, 0, 2);
 }
 function paintMeters(elapsed) {
   if (element("vuPanel").hidden) return;
@@ -1030,30 +1044,11 @@ function paintMeters(elapsed) {
     ? stereoWindows.get(start) : null;
   const index = 2*Math.floor((ms-start)/50);
   for (let ch=0; ch<2; ch++) {
-    // The +3 mark is full travel; 0 VU corresponds to -12 dBFS RMS.
+    // Full scale corresponds to -9 dBFS RMS.
     const target = Math.min(1,(samples?.[index+ch] || 0)/90.5);
     const level = vuLevels[ch] + (target-vuLevels[ch])*(1-Math.exp(-elapsed/(target>vuLevels[ch]? .095:.22)));
-    const angle = (-57+114*level).toFixed(1);
-    if ((-57+114*vuLevels[ch]).toFixed(1)!==angle)
-      vuNeedles[ch].setAttribute("transform","rotate("+angle+" 80 91)");
-    vuLevels[ch]=level;
+    updateMeterDisplay(ch, level, elapsed);
   }
-}
-let grooveBaseline = 0;
-let grooveEnvelope = 0;
-let lastGrooveGlow = 0;
-function paintGrooveLight(elapsed) {
-  const playing = stage === "music" && !audio.paused && !audio.ended && audio.readyState >= 2;
-  const peak = playing ? Math.max(vuLevels[0], vuLevels[1]) : 0;
-  // Follow accents above the song's recent level, so loud masters can still go dark.
-  grooveBaseline += (peak - grooveBaseline) * (1 - Math.exp(-elapsed / .52));
-  const accent = Math.min(1, Math.max(0, (peak - grooveBaseline - .045) / .16));
-  const fade = grooveEnvelope * Math.exp(-elapsed / .23);
-  grooveEnvelope = Math.max(playing ? .46 * accent : 0, fade);
-  const glow = Math.round(grooveEnvelope * 64) / 64;
-  if (glow === lastGrooveGlow) return;
-  lastGrooveGlow = glow;
-  document.body.style.setProperty("--groove-peak-glow", glow);
 }
 const beatWindows = new Map();
 let smokeEnabled = false;
@@ -1071,7 +1066,7 @@ function paintMirrorBall(playing, pulse) {
   const level = mode === "off" ? 0 : Math.round(pulse*16);
   if (level !== mirrorPulse) {
     mirrorPulse = level;
-    body.style.setProperty("--mirror-pulse",level/16);
+    element("mirrorReflections").style.setProperty("--mirror-pulse",level/16);
   }
 }
 function updateClubScene(playing) {
@@ -1157,6 +1152,35 @@ function paintBeat(elapsed) {
   beatLayer.style.opacity = beatOpacity.toFixed(3);
 }
 let rotation = 0;
+const platterRevolutionMs = 1800;
+let platterSpin;
+function platterAngle() {
+  const phase = platterSpin?.currentTime;
+  return typeof phase === "number" ? (phase % platterRevolutionMs)*360/platterRevolutionMs : rotation;
+}
+function freezePlatter() {
+  if (!platterSpin) return;
+  rotation = platterAngle();
+  platterSpin.cancel();
+  platterSpin = undefined;
+  cover.style.removeProperty("transform-origin");
+  cover.setAttribute("transform", `rotate(${rotation} 105 110)`);
+}
+function spinPlatter(speed,elapsed) {
+  if (speed === 1 && (stage === "music" || stage === "landed") && typeof cover.animate === "function") {
+    if (!platterSpin) {
+      cover.style.transformOrigin = "105px 110px";
+      platterSpin = cover.animate([{transform:"rotate(0deg)"},{transform:"rotate(360deg)"}],
+        {duration:platterRevolutionMs,iterations:Infinity,easing:"linear"});
+      platterSpin.currentTime = rotation*platterRevolutionMs/360;
+    }
+    return;
+  }
+  freezePlatter();
+  if (speed <= 0) return;
+  rotation = (rotation + elapsed*speed*360000/platterRevolutionMs) % 360;
+  cover.setAttribute("transform", `rotate(${rotation} 105 110)`);
+}
 let lastFrame;
 let lastCueFrame;
 let pendingDedication;
@@ -1188,7 +1212,6 @@ function render(now) {
   lastFrame = now;
   paintBeat(elapsed);
   paintMeters(elapsed);
-  paintGrooveLight(elapsed);
   if ((stage === "intro" || stage === "outro") && cueMetrics) {
     if (lastCueFrame !== undefined) {
       const gap = now-lastCueFrame;
@@ -1207,8 +1230,11 @@ function render(now) {
     showDedication(pendingDedication);
     pendingDedication = null;
   }
-  if (nextArmAngle !== lastArmAngle || !element("arm").hasAttribute("transform"))
-    element("arm").setAttribute("transform", "rotate(" + nextArmAngle + ")");
+  const armAngle = stage === "music" ? Math.round(nextArmAngle * 10) / 10 : nextArmAngle;
+  if (armAngle !== lastPaintedArm) {
+    element("arm").setAttribute("transform", "rotate(" + armAngle + ")");
+    lastPaintedArm = armAngle;
+  }
   lastArmAngle = nextArmAngle;
   if (stage === "music" || stage === "landed") applySleeveLighting();
   // Keep the platter's phase across media changes. Each Cast cue has its
@@ -1220,8 +1246,7 @@ function render(now) {
   if (stage === "landed") speed = player.getPlayerState() === "PAUSED" ? 0 : 1;
   if (stage === "outro") speed = 1-ease((cueTime-1.14)/0.80);
   if (stage === "intro") speed = ease((cueTime-2.82)/0.42);
-  rotation = (rotation + elapsed*speed*200) % 360;
-  if (speed > 0) cover.setAttribute("transform", `rotate(${rotation} 105 110)`);
+  spinPlatter(speed,elapsed);
   requestAnimationFrame(render);
 }
 // A sender can check the receiver's actual artwork and animation during device testing.
@@ -1236,7 +1261,7 @@ receiver.addCustomMessageListener(statusChannel, event => {
     type: "VINYL_STATUS",
     time: audio.currentTime,
     paused: audio.paused,
-    angle: cover.getAttribute("transform"),
+    angle: platterSpin ? `rotate(${platterAngle()} 105 110)` : cover.getAttribute("transform"),
     artworkLoaded,
     dedicationVisible: !element("noteSleeve").hidden,
     bufferedCues,
