@@ -1407,6 +1407,35 @@ receiver.addCustomMessageListener(statusChannel, event => {
     transition: lastCueMetrics
   });
 });
-receiver.addCustomMessageListener("urn:x-cast:local.mp3android.controls", () => {});
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.controls", event => {
+  let message = event.data;
+  if (typeof message === "string") {
+    try { message = JSON.parse(message); } catch { return; }
+  }
+  if (message?.type !== "RESUME_PLAYBACK") return;
+  const media = message.load?.media;
+  const offset = message.positionSeconds;
+  if (!media || !Number.isFinite(offset) || offset < 0 ||
+      !["audio/mpeg","audio/flac"].includes(media.contentType)) return;
+  let url;
+  try { url = new URL(media.contentId); } catch { return; }
+  if (url.protocol !== "http:" || !url.port || url.username || url.password ||
+      !/^[0-9.]+$|^\[[0-9a-f:]+\]$/i.test(url.hostname) ||
+      !/^\/[a-f0-9-]{36}\/audio$/i.test(url.pathname) ||
+      (media.contentUrl && media.contentUrl !== media.contentId)) return;
+  if (player.getMediaInformation()?.contentId === media.contentId) {
+    const state = player.getPlayerState();
+    if (state === "PLAYING" || state === "BUFFERING") return;
+    if (state === "PAUSED" && audio.readyState >= 2) {
+      player.play();
+      return;
+    }
+  }
+  const load = new cast.framework.messages.LoadRequestData();
+  load.media = media;
+  load.currentTime = offset;
+  load.autoplay = true;
+  player.load(load).catch(() => {});
+});
 receiver.start();
 requestAnimationFrame(render);
