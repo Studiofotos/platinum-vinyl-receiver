@@ -141,7 +141,7 @@ player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, request =
   endSleeveFlight();
   extractedArrival = false;
   partyFinished = false;
-  setInvite(media.customData?.partyInvite);
+  setInvite(media.customData?.partyInvite, media);
   if (!(request.currentTime > 0)) {
     captureNextSleeve(media);
     prepareChange(media.contentId);
@@ -763,10 +763,43 @@ let showPartyQr = true;
 let closesAt = 0;
 let encoreBallot = null;
 let encoreSignature;
+let announcedBallot;
+let voteAnnouncement;
+function playVoteAnnouncement(ballot, media) {
+  if (!ballot?.voteAnnouncement || Number.isInteger(ballot.winner) || ballot.closesAt <= Date.now() ||
+      ballot.id === announcedBallot || !media?.contentId) return;
+  const expected = new URL("encore-vote", new URL(media.contentId, location.href)).href;
+  if (ballot.voteAnnouncement !== expected) return;
+  announcedBallot = ballot.id;
+  const clip = new Audio(expected);
+  const mixing = !audio.paused && !audio.muted;
+  const volume = audio.volume;
+  const duckedVolume = volume * .32;
+  const sessionTrack = audio.currentSrc;
+  const finish = () => {
+    if (voteAnnouncement?.clip !== clip) return;
+    clearTimeout(timer);
+    clip.pause();
+    clip.removeAttribute("src");
+    if (mixing && audio.volume === duckedVolume) audio.volume = volume;
+    voteAnnouncement = null;
+    showInvite();
+  };
+  const timer = setTimeout(finish, 8500);
+  voteAnnouncement = {id:ballot.id,clip,finish};
+  clip.volume = volume;
+  clip.muted = audio.muted;
+  clip.addEventListener("playing", () => {
+    if (mixing && audio.currentSrc === sessionTrack && audio.volume === volume) audio.volume = duckedVolume;
+  }, {once:true});
+  clip.addEventListener("ended", finish, {once:true});
+  clip.addEventListener("error", finish, {once:true});
+  clip.play().catch(finish);
+}
 function showEncore() {
   const panel = element("encoreBallot");
   const winningTrack = Boolean(encoreBallot && player.getMediaInformation()?.customData?.encoreId === encoreBallot.id);
-  const showing = Boolean(encoreBallot && !encoreBallot.finished && !(winningTrack && ["landed","music","outro"].includes(stage)));
+  const showing = Boolean(encoreBallot && !encoreBallot.finished && !voteAnnouncement && !(winningTrack && ["landed","music","outro"].includes(stage)));
   panel.hidden = !showing;
   document.body.classList.toggle("withEncore", showing);
   if (!showing) return;
@@ -812,7 +845,7 @@ function updateLastOrdersSign() {
 function showInvite() {
   updateLastOrdersSign();
   showEncore();
-  const voting = encoreBallot && !Number.isInteger(encoreBallot.winner) && !encoreBallot.finished && Date.now() < encoreBallot.closesAt;
+  const voting = encoreBallot && !Number.isInteger(encoreBallot.winner) && !encoreBallot.finished && Date.now() < encoreBallot.closesAt && !voteAnnouncement;
   const showQrPanel = (showPartyQr || voting) && Boolean(inviteQr);
   const featured = showQrPanel && partyFinished;
   document.body.classList.toggle("partyFinished", featured);
@@ -837,9 +870,12 @@ function showInvite() {
   element("inviteText").textContent = featured ? "The queue is empty. Choose the next song." : "Scan to request a song";
 }
 setInterval(()=>{if(closesAt) showInvite()},1000);
-function setInvite(invite) {
+function setInvite(invite, media = player.getMediaInformation()) {
   closesAt = Number(invite?.closesAt) || 0;
   encoreBallot = invite?.encore?.choices?.length === 3 ? invite.encore : null;
+  if (voteAnnouncement && (encoreBallot?.id !== voteAnnouncement.id || Number.isInteger(encoreBallot.winner)))
+    voteAnnouncement.finish();
+  playVoteAnnouncement(encoreBallot, media);
   if (encoreBallot?.finished && stage === "parked" && !hasUpcoming) partyFinished = true;
   const qr = typeof invite?.qr === "string" && invite.qr.startsWith("data:image/png;base64,") ? invite.qr : "";
   if (qr !== inviteQr) {
