@@ -762,39 +762,65 @@ let inviteQr = "";
 let showPartyQr = true;
 let closesAt = 0;
 let encoreBallot = null;
+let latestInvite;
 let encoreSignature;
 let announcedBallot;
 let voteAnnouncement;
 function playVoteAnnouncement(ballot, media) {
   if (!ballot?.voteAnnouncement || Number.isInteger(ballot.winner) || ballot.closesAt <= Date.now() ||
-      ballot.id === announcedBallot || !media?.contentId) return;
+      ballot.id === announcedBallot || !media?.contentId || typeof AudioContext !== "function") return;
   const expected = new URL("encore-vote", new URL(media.contentId, location.href)).href;
   if (ballot.voteAnnouncement !== expected) return;
   announcedBallot = ballot.id;
-  const clip = new Audio(expected);
-  const mixing = !audio.paused && !audio.muted;
+  const context = new AudioContext();
+  const controller = new AbortController();
+  const cue = {id:ballot.id,context,source:null,finish};
+  let resumeAt;
   const volume = audio.volume;
-  const duckedVolume = volume * .32;
   const sessionTrack = audio.currentSrc;
-  const finish = () => {
-    if (voteAnnouncement?.clip !== clip) return;
-    clearTimeout(timer);
-    clip.pause();
-    clip.removeAttribute("src");
-    if (mixing && audio.volume === duckedVolume) audio.volume = volume;
+  const timer = setTimeout(finish,8500);
+  voteAnnouncement = cue;
+  async function finish() {
+    if (voteAnnouncement !== cue) return;
     voteAnnouncement = null;
+    clearTimeout(timer);
+    controller.abort();
+    await context.close().catch(() => {});
+    const current = player.getMediaInformation();
+    if (resumeAt !== undefined && current?.contentId === media.contentId && audio.paused &&
+        !audio.ended && stage === "music") {
+      // The Frame can keep its music decoder stalled after another audio source.
+      // Reload the same item at its saved position to reacquire the output.
+      const resume = new cast.framework.messages.LoadRequestData();
+      resume.media = {...current,customData:{...current.customData,partyInvite:latestInvite}};
+      resume.currentTime = Math.max(.001,resumeAt);
+      resume.autoplay = true;
+      player.load(resume).catch(() => player.play());
+    }
     showInvite();
-  };
-  const timer = setTimeout(finish, 8500);
-  voteAnnouncement = {id:ballot.id,clip,finish};
-  clip.volume = volume;
-  clip.muted = audio.muted;
-  clip.addEventListener("playing", () => {
-    if (mixing && audio.currentSrc === sessionTrack && audio.volume === volume) audio.volume = duckedVolume;
-  }, {once:true});
-  clip.addEventListener("ended", finish, {once:true});
-  clip.addEventListener("error", finish, {once:true});
-  clip.play().catch(finish);
+  }
+  Promise.all([
+    fetch(expected,{signal:controller.signal}).then(response => {
+      if (!response.ok) throw new Error("Voting announcement unavailable");
+      return response.arrayBuffer();
+    }).then(bytes => context.decodeAudioData(bytes)),
+    context.resume()
+  ]).then(([buffer]) => {
+    if (voteAnnouncement !== cue) return;
+    const gain = context.createGain();
+    gain.gain.value = audio.muted ? 0 : volume;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(context.destination);
+    source.onended = finish;
+    cue.source = source;
+    cue.startedAt = context.currentTime;
+    if (!audio.paused && audio.currentSrc === sessionTrack && stage === "music") {
+      resumeAt = audio.currentTime;
+      player.pause();
+    }
+    source.start();
+  }).catch(finish);
 }
 function showEncore() {
   const panel = element("encoreBallot");
@@ -871,6 +897,7 @@ function showInvite() {
 }
 setInterval(()=>{if(closesAt) showInvite()},1000);
 function setInvite(invite, media = player.getMediaInformation()) {
+  latestInvite = invite;
   closesAt = Number(invite?.closesAt) || 0;
   encoreBallot = invite?.encore?.choices?.length === 3 ? invite.encore : null;
   if (voteAnnouncement && (encoreBallot?.id !== voteAnnouncement.id || Number.isInteger(encoreBallot.winner)))
