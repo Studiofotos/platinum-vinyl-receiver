@@ -555,12 +555,19 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
       <image id="cover" x="10" y="15" width="190" height="190" preserveAspectRatio="xMidYMid slice"/>
     </g>
     <defs>
-      <radialGradient id="cartridgePenumbra">
+        <radialGradient id="crowdLoveLight">
+      <stop offset=".34" stop-color="#ffaccd" stop-opacity="0"/>
+      <stop offset=".82" stop-color="#ff71ae" stop-opacity=".18"/>
+      <stop offset=".91" stop-color="#ffd4e5" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#fc73b2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cartridgePenumbra">
         <stop stop-color="#090709" stop-opacity=".94"/>
         <stop offset="1" stop-color="#090709" stop-opacity="0"/>
       </radialGradient>
     </defs>
     </g><g id="outgoing"></g>
+    <circle id="crowdLoveGlow" cx="105" cy="110" r="104" fill="url(#crowdLoveLight)" opacity="0" pointer-events="none"/>
     <circle cx="105" cy="110" r="2" fill="#ccc"/>
   </g>
   <g id="pivot"><g id="arm"><ellipse id="cartridgeShadow" cx="-29" cy="135" rx="7" ry="3.6" fill="url(#cartridgePenumbra)" opacity=".47"/><image id="stylus" x="-40" y="-34" width="66" height="176"/></g></g>
@@ -589,5 +596,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.22"></script>
+<script src="receiver.js?v=80.23"></script>
 </html>
