@@ -124,6 +124,8 @@ body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) #
   white-space:pre-line;font-size:3.05vh;line-height:1.25;letter-spacing:-.03em
 }
 body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) :is(#inviteHost,#requestHint) {display:none}
+#station:has(#invite.qrReturning) {z-index:3}
+#invite.qrReturning {will-change:transform}
 #stationFooter.approvalActive #approvalStrip {flex:0 1 88%;margin-inline:auto}
 body.partyFinished #stationFooter #approvalStrip {visibility:hidden}
 #info {position:fixed;left:calc(var(--outer-margin) + var(--board-width) + 5vw);top:50%;transform:translateY(-50%)}
@@ -587,5 +589,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.21"></script>
+<script src="receiver.js?v=80.22"></script>
 </html>
