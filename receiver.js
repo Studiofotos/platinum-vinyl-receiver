@@ -292,6 +292,17 @@ function visualCueTime(now) {
 }
 const pendingStrips = [];
 const recentApprovalIds = new Set();
+let approvalStartTimer;
+function scheduleApproval() {
+  const strip = element("approvalStrip");
+  if (!strip.hidden || !pendingStrips.length) return;
+  clearTimeout(approvalStartTimer);
+  // Give queue layout, sleeve updates and cover decoding a head start.
+  approvalStartTimer = setTimeout(() => {
+    approvalStartTimer = undefined;
+    presentApproval();
+  }, 240);
+}
 function flyApproval(strip) {
   if (!strip.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const mirror = element("mirrorFixture");
@@ -311,7 +322,7 @@ function flyApproval(strip) {
     {transform:transform(x * .25,y * .32,tilt * .35,.82), offset:.69, easing:"ease-out"},
     {transform:transform(side * 5,3,-side,1.015), offset:.93, easing:"ease-out"},
     {transform:"none", opacity:1, offset:1}
-  ], {duration:1050});
+  ], {duration:1050, fill:"backwards"});
 }
 function presentApproval() {
   const strip = element("approvalStrip");
@@ -319,12 +330,17 @@ function presentApproval() {
   if (!pick) return;
   element("approvedSong").textContent = [pick.title, pick.artist].filter(Boolean).join(" · ");
   element("approvedGuest").textContent = pick.guest ? "Requested by " + pick.guest : "Guest request approved";
+  strip.classList.add("preparing");
   strip.hidden = false;
-  flyApproval(strip);
-  setTimeout(() => {
-    strip.hidden = true;
-    if (pendingStrips.length) presentApproval();
-  }, 10000);
+  // Paint the strip at its final size before moving it on its own layer.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    flyApproval(strip);
+    strip.classList.remove("preparing");
+    setTimeout(() => {
+      strip.hidden = true;
+      scheduleApproval();
+    }, 10000);
+  }));
 }
 receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event => {
   let pick;
@@ -334,7 +350,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event 
   recentApprovalIds.add(pick.id);
   if (recentApprovalIds.size > 200) recentApprovalIds.delete(recentApprovalIds.values().next().value);
   pendingStrips.push(pick);
-  if (element("approvalStrip").hidden) presentApproval();
+  scheduleApproval();
 });
 function beginCue(name) {
   if (name === "outro") { pendingDedication = null; hideDedication(); }
@@ -946,6 +962,7 @@ function showQueue(queued) {
   const signature = JSON.stringify(songs);
   if (signature === queueSignature) return;
   queueSignature = signature;
+  if (approvalStartTimer !== undefined) scheduleApproval();
   hasUpcoming = songs.length > 0;
   document.body.classList.toggle("withQueue",hasUpcoming);
   showInvite();
