@@ -292,6 +292,27 @@ function visualCueTime(now) {
 }
 const pendingStrips = [];
 const recentApprovalIds = new Set();
+function flyApproval(strip) {
+  if (!strip.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const mirror = element("mirrorFixture");
+  const ball = mirror.getBoundingClientRect();
+  const origin = ball.width && getComputedStyle(mirror).visibility === "visible"
+    ? ball : element("brand").getBoundingClientRect();
+  const target = strip.getBoundingClientRect();
+  const x = origin.left + origin.width / 2 - target.left - target.width / 2;
+  const y = origin.top + origin.height / 2 - target.top - target.height / 2;
+  const side = Math.sign(-x);
+  const tilt = side * 12;
+  const transform = (left, top, angle, scale) =>
+    `translate(${left}px,${top}px) rotate(${angle}deg) scale(${scale})`;
+  strip.animate([
+    {transform:transform(x,y,tilt,.11), opacity:0, offset:0, easing:"ease-out"},
+    {transform:transform(x * .86,y * .77,tilt,.35), opacity:1, offset:.28, easing:"ease-in-out"},
+    {transform:transform(x * .25,y * .32,tilt * .35,.82), offset:.69, easing:"ease-out"},
+    {transform:transform(side * 5,3,-side,1.015), offset:.93, easing:"ease-out"},
+    {transform:"none", opacity:1, offset:1}
+  ], {duration:1050});
+}
 function presentApproval() {
   const strip = element("approvalStrip");
   const pick = pendingStrips.shift();
@@ -299,10 +320,9 @@ function presentApproval() {
   element("approvedSong").textContent = [pick.title, pick.artist].filter(Boolean).join(" · ");
   element("approvedGuest").textContent = pick.guest ? "Requested by " + pick.guest : "Guest request approved";
   strip.hidden = false;
-  strip.classList.add("enter");
+  flyApproval(strip);
   setTimeout(() => {
     strip.hidden = true;
-    strip.classList.remove("enter");
     if (pendingStrips.length) presentApproval();
   }, 10000);
 }
@@ -893,7 +913,7 @@ function showInvite() {
     element("inviteText").textContent = closed ? (featured ? "The queue has finished. Thanks for the music!" : "Requests closed · Playing out the queue") : "Last orders · Requests close in "+minutes+" min";
     return;
   }
-  element("inviteText").textContent = featured ? "The queue is empty. Choose the next song." : "Scan to request a song";
+  element("inviteText").textContent = featured ? "The queue is empty. Choose the next song." : "Scan to\nrequest\na song";
 }
 setInterval(()=>{if(closesAt) showInvite()},1000);
 function setInvite(invite, media = player.getMediaInformation()) {
