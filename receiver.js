@@ -294,6 +294,7 @@ const pendingStrips = [];
 const recentApprovalIds = new Set();
 let approvalStartTimer;
 let approvalQrReturnTimer;
+let approvalQrFlight;
 const approvalDisplayMs = 10000;
 const approvalQrQuietMs = 30000;
 const approvalEnterMs = 1150;
@@ -339,6 +340,50 @@ function flyApproval(strip, departing = false) {
   });
 }
 
+function stopApprovalQrFlight() {
+  approvalQrFlight?.cancel();
+  approvalQrFlight = undefined;
+  element("invite").classList.remove("qrReturning");
+}
+
+function returnApprovalQr() {
+  const invite = element("invite");
+  const qr = element("inviteQr");
+  const visible = !invite.hidden && !qr.hidden && getComputedStyle(invite).visibility === "visible";
+  const motion = visible && invite.animate && !document.body.classList.contains("partyFinished") &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const from = motion ? qr.getBoundingClientRect() : null;
+  document.body.classList.remove("approvalQrDocked");
+  if (!from?.width) return;
+
+  // Anchor the flight to the QR image so its square stays aligned as the panel grows.
+  const to = qr.getBoundingClientRect();
+  if (!to.width) return;
+  const panel = invite.getBoundingClientRect();
+  const scale = from.width / to.width;
+  const x = from.left - to.left + (to.left - panel.left) * (1 - scale);
+  const y = from.top - to.top + (to.top - panel.top) * (1 - scale);
+  const restingTransform = getComputedStyle(invite).transform;
+  const base = restingTransform === "none" ? "" : restingTransform;
+  const frames = Array.from({length: 13}, (_, index) => {
+    const progress = index / 12;
+    const remaining = 1 - progress;
+    const arc = Math.sin(progress * Math.PI) * window.innerHeight * .045;
+    return {
+      transformOrigin:"0 0",
+      transform:`translate3d(${x * remaining}px,${y * remaining - arc}px,0) ${base} scale(${1 + (scale - 1) * remaining})`
+    };
+  });
+  invite.classList.add("qrReturning");
+  const flight = invite.animate(frames, {
+    duration:1050, easing:"cubic-bezier(.36,.15,.22,1)", fill:"backwards"
+  });
+  approvalQrFlight = flight;
+  flight.addEventListener("finish", () => {
+    if (approvalQrFlight === flight) stopApprovalQrFlight();
+  }, {once:true});
+}
+
 function presentApproval() {
   const strip = element("approvalStrip");
   const pick = pendingStrips.shift();
@@ -348,6 +393,7 @@ function presentApproval() {
   const footer = element("stationFooter");
   const motion = strip.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   footer.classList.add("approvalActive");
+  stopApprovalQrFlight();
   document.body.classList.add("approvalQrDocked");
   clearTimeout(approvalQrReturnTimer);
   strip.classList.add("preparing");
@@ -355,9 +401,7 @@ function presentApproval() {
   // Let the QR disappear and paint the centred strip before moving it.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (motion) flyApproval(strip);
-    approvalQrReturnTimer = setTimeout(() => {
-      document.body.classList.remove("approvalQrDocked");
-    }, approvalQrQuietMs);
+    approvalQrReturnTimer = setTimeout(returnApprovalQr, approvalQrQuietMs);
     strip.classList.remove("preparing");
     let departure;
     if (motion) setTimeout(() => {
@@ -379,6 +423,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event 
   recentApprovalIds.add(pick.id);
   if (recentApprovalIds.size > 200) recentApprovalIds.delete(recentApprovalIds.values().next().value);
   pendingStrips.push(pick);
+  if (document.body.classList.contains("approvalQrDocked")) clearTimeout(approvalQrReturnTimer);
   scheduleApproval();
 });
 function beginCue(name) {
