@@ -294,7 +294,8 @@ const pendingStrips = [];
 const recentApprovalIds = new Set();
 let approvalStartTimer;
 const approvalDisplayMs = 10000;
-const approvalExitMs = 750;
+const approvalEnterMs = 1150;
+const approvalExitMs = 900;
 function scheduleApproval() {
   const strip = element("approvalStrip");
   if (!strip.hidden || !pendingStrips.length) return;
@@ -313,21 +314,29 @@ function flyApproval(strip, departing = false) {
   const target = strip.getBoundingClientRect();
   const x = origin.left + origin.width / 2 - target.left - target.width / 2;
   const y = origin.top + origin.height / 2 - target.top - target.height / 2;
-  const side = Math.sign(-x);
-  const tilt = side * 12;
-  const transform = (left, top, angle, scale) =>
-    `translate(${left}px,${top}px) rotate(${angle}deg) scale(${scale})`;
-  return strip.animate([
-    {transform:transform(x,y,tilt,.11), opacity:0, offset:0, easing:"ease-out"},
-    {transform:transform(x * .86,y * .77,tilt,.35), opacity:1, offset:.28, easing:"ease-in-out"},
-    {transform:transform(x * .25,y * .32,tilt * .35,.82), offset:.69, easing:"ease-out"},
-    {transform:transform(side * 5,3,-side,1.015), offset:.93, easing:"ease-out"},
-    {transform:"none", opacity:1, offset:1}
-  ], departing
-    ? {duration:approvalExitMs, direction:"reverse", fill:"both"}
-    : {duration:1050, fill:"backwards"});
-
+  const tilt = Math.sign(-x) * 9;
+  // Sample a single curve so the compositor never has to pause at a waypoint.
+  const keyframes = Array.from({length: 17}, (_, index) => {
+    const t = index / 16;
+    const u = 1 - t;
+    const originWeight = u * u * u;
+    const firstWeight = 3 * u * u * t;
+    const secondWeight = 3 * u * t * t;
+    const left = x * (originWeight + .92 * firstWeight + .45 * secondWeight);
+    const top = y * (originWeight + .66 * firstWeight + .17 * secondWeight);
+    return {
+      transform:`translate3d(${left}px,${top}px,0) rotate(${tilt * u * u}deg) scale(${.11 + .89 * t})`,
+      opacity:Math.min(t / .34, 1)
+    };
+  });
+  return strip.animate(keyframes, {
+    duration:departing ? approvalExitMs : approvalEnterMs,
+    direction:departing ? "reverse" : "normal",
+    easing:"cubic-bezier(.36,.15,.22,1)",
+    fill:departing ? "both" : "backwards"
+  });
 }
+
 function presentApproval() {
   const strip = element("approvalStrip");
   const pick = pendingStrips.shift();
