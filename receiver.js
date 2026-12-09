@@ -293,9 +293,9 @@ function visualCueTime(now) {
 const pendingStrips = [];
 const recentApprovalIds = new Set();
 let approvalStartTimer;
-let nextApprovalAt = 0;
+let approvalQrReturnTimer;
 const approvalDisplayMs = 10000;
-const approvalQrWindowMs = 15000;
+const approvalQrQuietMs = 30000;
 const approvalEnterMs = 1150;
 const approvalExitMs = 900;
 function scheduleApproval() {
@@ -306,7 +306,7 @@ function scheduleApproval() {
   approvalStartTimer = setTimeout(() => {
     approvalStartTimer = undefined;
     presentApproval();
-  }, Math.max(240, nextApprovalAt - performance.now()));
+  }, 240);
 }
 function flyApproval(strip, departing = false) {
   const mirror = element("mirrorFixture");
@@ -348,11 +348,16 @@ function presentApproval() {
   const footer = element("stationFooter");
   const motion = strip.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   footer.classList.add("approvalActive");
+  document.body.classList.add("approvalQrDocked");
+  clearTimeout(approvalQrReturnTimer);
   strip.classList.add("preparing");
   strip.hidden = false;
   // Let the QR disappear and paint the centred strip before moving it.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (motion) flyApproval(strip);
+    approvalQrReturnTimer = setTimeout(() => {
+      document.body.classList.remove("approvalQrDocked");
+    }, approvalQrQuietMs);
     strip.classList.remove("preparing");
     let departure;
     if (motion) setTimeout(() => {
@@ -362,7 +367,6 @@ function presentApproval() {
       strip.hidden = true;
       departure?.cancel();
       footer.classList.remove("approvalActive");
-      nextApprovalAt = performance.now() + approvalQrWindowMs;
       scheduleApproval();
     }, approvalDisplayMs);
   }));
