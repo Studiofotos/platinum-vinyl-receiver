@@ -433,7 +433,24 @@ function beginCue(name) {
   cueTime = cueSample = 0;
   cueSampleAt = performance.now();
   stage = name;
+  crowdLoveEffect?.cancel();
 }
+let crowdLoveEffect;
+let crowdLoveUntil = 0;
+receiver.addCustomMessageListener("urn:x-cast:local.mp3android.love", event => {
+  let trackId;
+  try { trackId = JSON.parse(event.data).trackId; } catch { return; }
+  const media = player.getMediaInformation();
+  const now = performance.now();
+  if (!trackId || trackId !== media?.customData?.loveId || stage !== "music"
+      || now < crowdLoveUntil || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const glow = element("crowdLoveGlow");
+  crowdLoveUntil = now + 2400;
+  crowdLoveEffect = glow.animate([
+    {opacity:0}, {opacity:.85, offset:.26}, {opacity:.85, offset:.39}, {opacity:0}
+  ], {duration:2300, easing:"ease-in-out"});
+});
+
 function placeArmBehindDisc(behind) {
   const deck = element("deck"), pivot = element("pivot"), disc = element("disc");
   if (behind && pivot.nextElementSibling !== disc) deck.insertBefore(pivot, disc);
