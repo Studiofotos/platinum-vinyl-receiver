@@ -103,7 +103,16 @@ body {transition:--glow 750ms ease-out}
 body {--board-top:7vh;--board-width:min(56vw,99vh);--outer-margin:3vw}
 #station {position:fixed;top:var(--board-top);left:var(--outer-margin);width:var(--board-width)}
 body.deckRight #station {left:auto;right:var(--outer-margin)}
-body:not(.partyFinished) #invite {width:71%}
+#stationFooter {display:flex;align-items:center;gap:1.2vw;width:100%;min-width:0}
+body.deckRight #stationFooter {flex-direction:row-reverse}
+body:not(.partyFinished) #invite {width:auto;flex:none;box-sizing:border-box;max-width:48%;gap:.75vw;padding:.55vw .8vw .55vw .55vw}
+body:not(.partyFinished) #invite > div {width:min(9vw,16vh);min-width:0}
+body:not(.partyFinished) #inviteText {white-space:pre-line;line-height:1.06;font-size:min(1.7vw,3vh)}
+body:not(.partyFinished) #inviteHost {font-size:min(.87vw,1.55vh);overflow-wrap:anywhere;margin-top:.4vh}
+body:not(.partyFinished) #requestHint {font-size:min(1.03vw,1.85vh);line-height:1.12}
+#stationFooter #approvalStrip {position:relative;inset:auto;flex:1;min-width:0;width:auto;margin:0}
+#invite[hidden] + #approvalStrip {flex:0 1 62%;margin-inline:auto}
+body.partyFinished #stationFooter #approvalStrip {visibility:hidden}
 #info {position:fixed;left:calc(var(--outer-margin) + var(--board-width) + 5vw);top:50%;transform:translateY(-50%)}
 body.deckRight #info {left:auto;right:calc(var(--outer-margin) + var(--board-width) + 5vw)}
 .withQueue #info {top:calc(var(--board-top) + min(9.333333vw,16.5vh));transform:none;max-height:76vh;gap:1vh}
@@ -230,9 +239,6 @@ body.deckRight #approvalStrip{right:auto;left:3.5vw}
 #approvalPaper {padding:.65vh 1.05vw .55vh;background:linear-gradient(105deg,#e8d8ad,#fff3d5 38%,#ead9b4);color:#261b16;border-left:.4vw double #943c30;border-right:.4vw double #943c30;text-align:center;box-shadow:inset 0 0 .6vh #674a2e80}
 #approvedSong {font:700 min(2vw,3.55vh)/1.05 Georgia,serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 #approvedGuest {margin-top:.35vh;border-top:1px solid #ad8171;padding-top:.22vh;font:600 min(1.5vw,2.5vh)/1.14 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#673127}
-#approvalStrip.enter #approvalPaper {animation:feedStrip .4s ease-out}
-@keyframes feedStrip {from{transform:translateX(-100%)}to{transform:translateX(0)}}
-@media(prefers-reduced-motion:reduce){#approvalStrip.enter #approvalPaper{animation:none}}
 
 #clubScene,#stageFog {position:absolute;inset:0;pointer-events:none;overflow:hidden;display:none}
 body.ultimateLive #clubScene,body.fogLive #stageFog {display:block}
@@ -242,10 +248,8 @@ body.ultimateLive #clubScene,body.fogLive #stageFog {display:block}
 #stageFog {top:48%;opacity:.62;background:linear-gradient(transparent 50%,#bacbd51c)}
 #stageFog::before {content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 23% 62%,#c0d7df61,transparent 23%),radial-gradient(ellipse at 50% 75%,#dde7ea5e,transparent 28%),radial-gradient(ellipse at 77% 68%,#c7c4d647,transparent 23%)}
 @media(prefers-reduced-motion:reduce){#clubScene{opacity:.35}}
-#info #approvalStrip {position:relative;inset:auto;width:calc(100% + 3vw);flex:none;margin:.5vh 0;align-self:center;visibility:visible}
 #approvedSong {font-size:min(2.35vw,4.1vh)}
 #approvedGuest {font-size:min(1.8vw,3.15vh)}
-.withQueue #info:has(#approvalStrip:not([hidden])) #upNext {min-height:0;overflow:hidden}
 #leaningSleeve {
   --side:-1;--board-overhang:min(2.45vw,calc(var(--board-width) * .047));
   position:absolute;z-index:2;top:19vh;left:calc(100% - var(--board-overhang));
@@ -541,7 +545,9 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
   <g id="pivot"><g id="arm"><ellipse id="cartridgeShadow" cx="-29" cy="135" rx="7" ry="3.6" fill="url(#cartridgePenumbra)" opacity=".47"/><image id="stylus" x="-40" y="-34" width="66" height="176"/></g></g>
 </svg>
 <div id="leaningSleeve" aria-hidden="true"><div class="sleeve"></div><div class="sleeveRack"><span>Next record</span></div></div>
-<aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to request a song</strong><span id="inviteHost"></span></div></aside></div>
+<div id="stationFooter"><aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to
+request
+a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStrip" hidden aria-live="polite"><div id="approvalPaper"><div id="approvedSong"></div><div id="approvedGuest"></div></div></aside></div></div>
 <div id="info"><section><aside id="noteSleeve" hidden><div id="noteBack"><div id="notePrint"><div id="notePhoto"></div></div><div id="noteSlot"><div id="notePaper"><span id="noteMessage"></span><span id="noteGuest"></span></div></div></div></aside><div class="caption" id="nowLabel" hidden>Playing now</div><h1 id="title">Platinum Jukebox</h1><p id="artist"><span id="artistName"></span><span id="year"></span></p><div id="chosen"></div></section>
 <div id="playTime" hidden>
   <div class="playTimeLabels">
@@ -554,7 +560,6 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
   <div class="vu-channel" aria-hidden="true"><span>L</span><div class="vu-track"><div id="vuL" class="vu-shade"></div><div class="vu-peak"></div></div></div>
   <div class="vu-channel" aria-hidden="true"><span>R</span><div class="vu-track"><div id="vuR" class="vu-shade"></div><div class="vu-peak"></div></div></div>
 </div>
-<aside id="approvalStrip" hidden aria-live="polite"><div id="approvalPaper"><div id="approvedSong"></div><div id="approvedGuest"></div></div></aside>
 <aside id="encoreBallot" hidden><div class="caption" id="encoreTitle"></div><ol id="encoreChoices"></ol></aside><aside id="upNext" hidden><div class="caption">Up next</div><ol id="queueList"></ol></aside></div>
 <aside id="remote" hidden aria-label="Playback controls">
   <div id="seekPanel" hidden><span id="seekTime"></span><progress id="seekBar" max="1"></progress>← −15 s　　OK to seek　　+15 s →</div>
@@ -563,5 +568,5 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.12"></script>
+<script src="receiver.js?v=80.13"></script>
 </html>
