@@ -235,6 +235,9 @@ body[data-deck="kids"] #badgeKids {display:inline}
 
 #approvalStrip {position:fixed;z-index:3;top:9.3vh;right:3.5vw;width:32vw;box-sizing:border-box;padding:.55vh .72vw;overflow:hidden;pointer-events:none;border-radius:.55vh;background:linear-gradient(#faf7ef,#777a79 10%,#242829 21%,#797d7b 76%,#e8e9e1 86%,#4d504e);box-shadow:0 .45vh .85vh #0009}
 #approvalStrip[hidden]{display:none}
+#approvalStrip:not([hidden]){will-change:transform,opacity}
+#approvalStrip.preparing{opacity:.001}
+#approvedCaption {margin-bottom:.55vh;color:#773728;font:750 min(1.05vw,1.9vh)/1.1 system-ui}
 body.deckRight #approvalStrip{right:auto;left:3.5vw}
 #approvalPaper {padding:.65vh 1.05vw .55vh;background:linear-gradient(105deg,#e8d8ad,#fff3d5 38%,#ead9b4);color:#261b16;border-left:.4vw double #943c30;border-right:.4vw double #943c30;text-align:center;box-shadow:inset 0 0 .6vh #674a2e80}
 #approvedSong {font:700 min(2vw,3.55vh)/1.05 Georgia,serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
@@ -547,7 +550,7 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 <div id="leaningSleeve" aria-hidden="true"><div class="sleeve"></div><div class="sleeveRack"><span>Next record</span></div></div>
 <div id="stationFooter"><aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to
 request
-a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStrip" hidden aria-live="polite"><div id="approvalPaper"><div id="approvedSong"></div><div id="approvedGuest"></div></div></aside></div></div>
+a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStrip" hidden aria-live="polite"><div id="approvalPaper"><div id="approvedCaption">New song added to the queue</div><div id="approvedSong"></div><div id="approvedGuest"></div></div></aside></div></div>
 <div id="info"><section><aside id="noteSleeve" hidden><div id="noteBack"><div id="notePrint"><div id="notePhoto"></div></div><div id="noteSlot"><div id="notePaper"><span id="noteMessage"></span><span id="noteGuest"></span></div></div></div></aside><div class="caption" id="nowLabel" hidden>Playing now</div><h1 id="title">Platinum Jukebox</h1><p id="artist"><span id="artistName"></span><span id="year"></span></p><div id="chosen"></div></section>
 <div id="playTime" hidden>
   <div class="playTimeLabels">
@@ -568,5 +571,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.13"></script>
+<script src="receiver.js?v=80.14"></script>
 </html>
