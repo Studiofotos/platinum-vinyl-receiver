@@ -491,6 +491,33 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
   #lastOrdersSign:not([hidden]),#oneLastDance:not([hidden]) {animation:ordersWarmUp .64s ease-out both}
 }
 @keyframes ordersWarmUp {from{opacity:0}to{opacity:1}}
+#welcome:not([hidden]) {
+  position:fixed; z-index:12; inset:0; display:grid;
+  grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); align-items:center;
+  gap:5vw; padding:7vh 6vw; color:#fff5e7;
+  background:radial-gradient(ellipse at 18% 0%,#6a263bc9,transparent 58%),
+    radial-gradient(ellipse at 87% 68%,#5f41238a,transparent 53%),linear-gradient(140deg,#1d1020,#100e1a 72%);
+}
+#welcomeCopy {min-width:0}
+#welcomeBrand {display:flex;align-items:center;gap:.7em;color:#f5ce92;font:650 clamp(15px,1.45vw,32px)/1.2 system-ui}
+#welcomeBrand svg {width:1.55em;height:1.65em;flex:none}
+#welcomeTitle {font:700 clamp(38px,5.25vw,118px)/.99 Georgia,serif;letter-spacing:-.03em;
+  margin:2.2vh 0 3.4vh;overflow-wrap:anywhere;-webkit-line-clamp:3}
+#welcomeFeatured {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1vw;
+  margin:1.1vh 0 0;padding:0;list-style:none}
+#welcomeFeatured li {display:grid;min-width:0;gap:.45vh;align-content:start}
+#welcomeFeatured .sleeve {width:100%;border-radius:.5vw;border:1px solid #fff3d74a;
+  box-shadow:0 .55vh 1.8vh #1008108c}
+#welcomeFeatured strong,#welcomeFeatured .welcomeArtist {line-height:1.15;display:-webkit-box;
+  -webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#welcomeFeatured strong {font-size:clamp(13px,1.22vw,29px);-webkit-line-clamp:2}
+#welcomeFeatured .welcomeArtist {font-size:clamp(12px,1.02vw,24px);color:#e2c7ba;-webkit-line-clamp:1}
+#welcomeFeaturedLabel {margin:0;color:#f5ce92;font:700 clamp(14px,1.2vw,28px)/1.2 system-ui}
+#welcomeTicket {min-width:0;padding:2.8vh 2vw;text-align:center;display:grid;justify-items:center;
+  gap:1vh;background:#211727;border:1px solid #e6bc8466;border-radius:1vw;box-shadow:0 1.2vh 4vh #06030990}
+#welcomeQr {display:block;width:min(100%,36vh);aspect-ratio:1;border-radius:.35vw;image-rendering:pixelated;background:#fff}
+#welcomeTicket strong {font:750 clamp(19px,2.1vw,48px)/1.12 system-ui; margin-top:.8vh}
+#welcomeAddress {color:#ebc8a9;font:500 clamp(13px,1.15vw,28px)/1.2 system-ui;overflow-wrap:anywhere}
 </style>
 <div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div></div>
 <div id="lighting" aria-hidden="true"><div id="clubScene"><i></i><i></i></div><div id="mirrorReflections"></div><div id="stageFog"></div><div id="beatLight"></div></div>
@@ -594,7 +621,19 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
   <div id="trackPanel" hidden><button id="previous">Previous</button><button id="next">Next</button><span id="trackStatus" role="status"></span></div>
 </aside>
 
+<main id="welcome" aria-labelledby="welcomeTitle" hidden>
+  <div id="welcomeCopy">
+    <div id="welcomeBrand"><svg aria-hidden="true" viewBox="0 0 40 42"><use href="#jukeboxMark"/></svg>Platinum Jukebox</div>
+    <h1 id="welcomeTitle"></h1>
+    <div id="welcomeSelection" hidden><h2 id="welcomeFeaturedLabel">Featured records</h2><ul id="welcomeFeatured"></ul></div>
+  </div>
+  <aside id="welcomeTicket">
+    <img id="welcomeQr" alt="Party request QR code">
+    <strong>Scan to request a song</strong>
+    <span id="welcomeAddress"></span>
+  </aside>
+</main>
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.24"></script>
+<script src="receiver.js?v=80.25"></script>
 </html>
