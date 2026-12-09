@@ -111,7 +111,18 @@ body:not(.partyFinished) #inviteText {white-space:pre-line;line-height:1.06;font
 body:not(.partyFinished) #inviteHost {font-size:min(.87vw,1.55vh);overflow-wrap:anywhere;margin-top:.4vh}
 body:not(.partyFinished) #requestHint {font-size:min(1.03vw,1.85vh);line-height:1.12}
 #stationFooter #approvalStrip {position:relative;inset:auto;flex:1;min-width:0;width:auto;margin:0}
-body:not(.partyFinished) #stationFooter.approvalActive #invite {display:none}
+body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) {
+  position:fixed;top:9.2vh;bottom:auto;left:auto;right:4.5vw;
+  display:flex;flex-direction:row;gap:.65vh;transform:none;
+  padding:.55vh .55vh .6vh;text-align:center
+}
+body.deckRight.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) {left:4.5vw;right:auto}
+body.approvalQrDocked:not(.partyFinished) #inviteQr:not([hidden]) {width:12.5vh;height:12.5vh}
+body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) > div {width:8vh}
+body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) #inviteText {
+  white-space:pre-line;font-size:1.28vh;line-height:1.05
+}
+body.approvalQrDocked:not(.partyFinished) #invite:has(#inviteQr:not([hidden])) :is(#inviteHost,#requestHint) {display:none}
 #stationFooter.approvalActive #approvalStrip {flex:0 1 88%;margin-inline:auto}
 body.partyFinished #stationFooter #approvalStrip {visibility:hidden}
 #info {position:fixed;left:calc(var(--outer-margin) + var(--board-width) + 5vw);top:50%;transform:translateY(-50%)}
@@ -572,5 +583,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.17"></script>
+<script src="receiver.js?v=80.18"></script>
 </html>
