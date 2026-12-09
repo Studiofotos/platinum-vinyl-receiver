@@ -439,7 +439,7 @@ let crowdLoveEffect;
 let crowdLoveUntil = 0;
 receiver.addCustomMessageListener("urn:x-cast:local.mp3android.love", event => {
   let trackId;
-  try { trackId = JSON.parse(event.data).trackId; } catch { return; }
+  try { trackId = (typeof event.data === "string" ? JSON.parse(event.data) : event.data)?.trackId; } catch { return; }
   const media = player.getMediaInformation();
   const now = performance.now();
   if (!trackId || trackId !== media?.customData?.loveId || stage !== "music"
