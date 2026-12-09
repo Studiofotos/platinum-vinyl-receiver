@@ -293,6 +293,8 @@ function visualCueTime(now) {
 const pendingStrips = [];
 const recentApprovalIds = new Set();
 let approvalStartTimer;
+const approvalDisplayMs = 10000;
+const approvalExitMs = 750;
 function scheduleApproval() {
   const strip = element("approvalStrip");
   if (!strip.hidden || !pendingStrips.length) return;
@@ -303,8 +305,7 @@ function scheduleApproval() {
     presentApproval();
   }, 240);
 }
-function flyApproval(strip) {
-  if (!strip.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+function flyApproval(strip, departing = false) {
   const mirror = element("mirrorFixture");
   const ball = mirror.getBoundingClientRect();
   const origin = ball.width && getComputedStyle(mirror).visibility === "visible"
@@ -316,13 +317,16 @@ function flyApproval(strip) {
   const tilt = side * 12;
   const transform = (left, top, angle, scale) =>
     `translate(${left}px,${top}px) rotate(${angle}deg) scale(${scale})`;
-  strip.animate([
+  return strip.animate([
     {transform:transform(x,y,tilt,.11), opacity:0, offset:0, easing:"ease-out"},
     {transform:transform(x * .86,y * .77,tilt,.35), opacity:1, offset:.28, easing:"ease-in-out"},
     {transform:transform(x * .25,y * .32,tilt * .35,.82), offset:.69, easing:"ease-out"},
     {transform:transform(side * 5,3,-side,1.015), offset:.93, easing:"ease-out"},
     {transform:"none", opacity:1, offset:1}
-  ], {duration:1050, fill:"backwards"});
+  ], departing
+    ? {duration:approvalExitMs, direction:"reverse", fill:"both"}
+    : {duration:1050, fill:"backwards"});
+
 }
 function presentApproval() {
   const strip = element("approvalStrip");
@@ -330,16 +334,25 @@ function presentApproval() {
   if (!pick) return;
   element("approvedSong").textContent = [pick.title, pick.artist].filter(Boolean).join(" · ");
   element("approvedGuest").textContent = pick.guest ? "Requested by " + pick.guest : "Guest request approved";
+  const footer = element("stationFooter");
+  const motion = strip.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  footer.classList.add("approvalActive");
   strip.classList.add("preparing");
   strip.hidden = false;
-  // Paint the strip at its final size before moving it on its own layer.
+  // Let the QR disappear and paint the centred strip before moving it.
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    flyApproval(strip);
+    if (motion) flyApproval(strip);
     strip.classList.remove("preparing");
+    let departure;
+    if (motion) setTimeout(() => {
+      departure = flyApproval(strip, true);
+    }, approvalDisplayMs - approvalExitMs);
     setTimeout(() => {
       strip.hidden = true;
+      departure?.cancel();
+      footer.classList.remove("approvalActive");
       scheduleApproval();
-    }, 10000);
+    }, approvalDisplayMs);
   }));
 }
 receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event => {
