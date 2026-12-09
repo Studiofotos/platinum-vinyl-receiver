@@ -304,7 +304,7 @@ function presentApproval() {
     strip.hidden = true;
     strip.classList.remove("enter");
     if (pendingStrips.length) presentApproval();
-  }, 30000);
+  }, 10000);
 }
 receiver.addCustomMessageListener("urn:x-cast:local.mp3android.approval", event => {
   let pick;
