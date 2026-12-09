@@ -104,8 +104,9 @@ body {--board-top:7vh;--board-width:min(56vw,99vh);--outer-margin:3vw}
 #station {position:fixed;top:var(--board-top);left:var(--outer-margin);width:var(--board-width)}
 body.deckRight #station {left:auto;right:var(--outer-margin)}
 #stationFooter {display:flex;align-items:center;justify-content:center;width:100%;min-width:0}
-body:not(.partyFinished) #invite {width:auto;flex:none;box-sizing:border-box;max-width:48%;gap:.75vw;padding:.55vw .8vw .55vw .55vw}
+body:not(.partyFinished) #invite {width:auto;flex:none;box-sizing:border-box;max-width:48%;gap:.75vw;padding:.55vw .8vw .55vw .55vw;transform:translateY(2.8vh)}
 body:not(.partyFinished) #invite > div {width:min(9vw,16vh);min-width:0}
+body:not(.partyFinished) #invite:has(#requestHint:not([hidden])) > div {width:min(13vw,23vh)}
 body:not(.partyFinished) #inviteText {white-space:pre-line;line-height:1.06;font-size:min(1.7vw,3vh)}
 body:not(.partyFinished) #inviteHost {font-size:min(.87vw,1.55vh);overflow-wrap:anywhere;margin-top:.4vh}
 body:not(.partyFinished) #requestHint {font-size:min(1.03vw,1.85vh);line-height:1.12}
@@ -571,5 +572,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.15"></script>
+<script src="receiver.js?v=80.16"></script>
 </html>
