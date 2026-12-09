@@ -293,7 +293,9 @@ function visualCueTime(now) {
 const pendingStrips = [];
 const recentApprovalIds = new Set();
 let approvalStartTimer;
+let nextApprovalAt = 0;
 const approvalDisplayMs = 10000;
+const approvalQrWindowMs = 15000;
 const approvalEnterMs = 1150;
 const approvalExitMs = 900;
 function scheduleApproval() {
@@ -304,7 +306,7 @@ function scheduleApproval() {
   approvalStartTimer = setTimeout(() => {
     approvalStartTimer = undefined;
     presentApproval();
-  }, 240);
+  }, Math.max(240, nextApprovalAt - performance.now()));
 }
 function flyApproval(strip, departing = false) {
   const mirror = element("mirrorFixture");
@@ -360,6 +362,7 @@ function presentApproval() {
       strip.hidden = true;
       departure?.cancel();
       footer.classList.remove("approvalActive");
+      nextApprovalAt = performance.now() + approvalQrWindowMs;
       scheduleApproval();
     }, approvalDisplayMs);
   }));
