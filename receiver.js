@@ -141,6 +141,7 @@ player.setMessageInterceptor(cast.framework.messages.MessageType.LOAD, request =
   endSleeveFlight();
   extractedArrival = false;
   partyFinished = false;
+  element("welcome").hidden = true;
   setInvite(media.customData?.partyInvite, media);
   if (!(request.currentTime > 0)) {
     captureNextSleeve(media);
@@ -995,7 +996,46 @@ function updateLastOrdersSign() {
   lastOrdersSign.hidden = !active;
   oneLastDance.hidden = !finalTrack;
 }
+let welcomeSignature;
+function updateWelcome(invite) {
+  const panel = element("welcome");
+  const welcome = invite?.welcome;
+  const requestsOpen = !closesAt || closesAt > Date.now();
+  panel.hidden = !welcome?.name || !inviteQr || !requestsOpen || !audio.paused;
+  if (panel.hidden) return;
+  const signature = JSON.stringify([welcome, inviteQr, invite.label]);
+  if (signature === welcomeSignature) return;
+  welcomeSignature = signature;
+  element("welcomeTitle").textContent = welcome.name;
+  element("welcomeQr").src = inviteQr;
+  element("welcomeAddress").textContent = invite.label || "";
+  const list = element("welcomeFeatured");
+  list.replaceChildren();
+  const featured = Array.isArray(welcome.featured) ? welcome.featured.slice(0, 3) : [];
+  element("welcomeSelection").hidden = !featured.length;
+  for (const track of featured) {
+    const row = document.createElement("li");
+    const sleeve = document.createElement("div");
+    sleeve.className = "sleeve";
+    if (track.art) {
+      const image = new Image();
+      image.alt = "";
+      image.addEventListener("error", () => image.remove(), {once:true});
+      image.src = track.art;
+      sleeve.append(image);
+    }
+    const title = document.createElement("strong");
+    title.textContent = track.title;
+    const artist = document.createElement("span");
+    artist.className = "welcomeArtist";
+    artist.textContent = track.artist;
+    row.append(sleeve, title, artist);
+    list.append(row);
+  }
+}
+audio.addEventListener("playing", () => { element("welcome").hidden = true; });
 function showInvite() {
+  updateWelcome(latestInvite);
   updateLastOrdersSign();
   showEncore();
   const voting = encoreBallot && !Number.isInteger(encoreBallot.winner) && !encoreBallot.finished && Date.now() < encoreBallot.closesAt && !voteAnnouncement;
@@ -1235,6 +1275,7 @@ function choosePanelTrack(id) {
 for (const id of ["previous", "next"]) element(id).onclick = () => choosePanelTrack(id);
 audio.addEventListener("emptied", closeControls);
 document.addEventListener("keydown", event => {
+  if (!element("welcome").hidden) return;
   const key = event.key;
   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key) &&
       !(remoteMode && ["Enter", "Escape", "Backspace", "Back"].includes(key))) return;
