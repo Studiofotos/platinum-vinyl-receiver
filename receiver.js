@@ -1006,7 +1006,13 @@ function updateWelcome(invite) {
   const signature = JSON.stringify([welcome, inviteQr, invite.label]);
   if (signature === welcomeSignature) return;
   welcomeSignature = signature;
-  element("welcomeTitle").textContent = welcome.name;
+  const heading = element("welcomeTitle");
+  heading.textContent = welcome.name;
+  heading.toggleAttribute("data-long", welcome.name.length > 27);
+  heading.style.fontSize = "";
+  // Wide glyphs can fill three lines before the host reaches the name limit.
+  for (let size = 4; size >= 2.5 && heading.scrollHeight > heading.clientHeight + 0.3 * parseFloat(getComputedStyle(heading).lineHeight); size -= .25)
+    heading.style.fontSize = size + "vw";
   element("welcomeQr").src = inviteQr;
   element("welcomeAddress").textContent = invite.label || "";
   const list = element("welcomeFeatured");
