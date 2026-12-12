@@ -197,7 +197,147 @@ function paintKidsFinish(index) {
   document.getElementById("rooms").style.setProperty("--enamel",
     {green:"#167158",red:"#a22c39",blue:"#215ca2",yellow:"#d4a624"}[name]);
 }
+// The waterfront and stationary beads are painted once. Only the glass moves.
+let livingRoomEnabled = false;
+let rainyWindow;
+function syncLivingRoom() {
+  const active = livingRoomEnabled && document.body.dataset.deck === "modern";
+  if (active && !rainyWindow) {
+    try { rainyWindow = createRainyWindow(); }
+    catch { livingRoomEnabled = false; }
+  }
+  document.body.classList.toggle("rainyNight", active && !!rainyWindow);
+}
+function createRainyWindow() {
+  const city = element("skyline"), glass = element("glass");
+  const ctx = city.getContext("2d"), rain = glass.getContext("2d");
+  if (!ctx || !rain) return null;
+  let seed = 794;
+  const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
+  const gradient = (top,bottom,colors) => {
+    const g = ctx.createLinearGradient(0,top,0,bottom);
+    colors.forEach((c,i) => g.addColorStop(i/(colors.length-1),c));
+    return g;
+  };
+  function rect(x,y,w,h,fill) {
+    ctx.fillStyle = fill; ctx.fillRect(x,y,w,h);
+  }
+  function glow(c,x,y,r,color,alpha) {
+    const g = c.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,color); g.addColorStop(1,color+"00");
+    c.globalAlpha = alpha; c.fillStyle = g; c.fillRect(x-r,y-r,r*2,r*2); c.globalAlpha=1;
+  }
+  const palette = ["#ff9142","#ffd38e","#ffca75","#7aeaff","#ff663f","#baf7ff"];
+  const lights = [];
+  function lamp(x,y,r,color) {
+    glow(ctx,x,y,r*5,color,.23);
+    glow(ctx,x,y,r*1.6,color,.9);
+    rect(x-r*.44,y-r*.38,r*.88,r*.76,"#fff4d6");
+    if (rand()<.13) lights.push({x,y,r,color});
+  }
+  rect(0,0,960,1080,gradient(0,660,["#050d23","#172d50","#36587a","#974e5d","#fab174"]));
+  glow(ctx,760,495,425,"#ff9956",.33);
+  for(let i=0;i<60;i++){
+    ctx.save();ctx.translate(rand()*960,rand()*415);ctx.scale(3.2,.65);
+    glow(ctx,0,0,45+rand()*120,"#0d162d",.17);ctx.restore();
+  }
+  // Layered silhouettes, stepped rooflines, lit apartments and rooftop beacons.
+  for(let layer=0;layer<3;layer++){
+    const step=[5,8,12][layer],base=590+layer*42;
+    for(let x=-20;x<960;){
+      const w=Math.round((3+rand()*6)*step);
+      const h=35+rand()*125+Math.pow(rand(),5)*230;
+      const y=base-h;
+      const color=["#39415b","#182942","#0b1629"][layer];
+      rect(x,y,w,h+1,color);
+      rect(x,y,w*.2,h,"#070f2366");
+      if(rand()<.7) rect(x+w*.16,y-step,w*.61,step,color);
+      if(h>230){
+        rect(x+w*.57,y-52,2,52,color);
+        lamp(x+w*.57,y-52,3,"#ff392c");
+      }
+      for(let j=y+6;j<base-4;j+=step){
+        const warm=rand()>.42;
+        for(let i=x+4;i<x+w-step*.5;i+=step*.8){
+          if(rand()<.56)continue;
+          ctx.globalAlpha=.12+rand()*.65;
+          rect(i,j,step*.41,step*.31,warm?"#ffc482":"#9cdfef");
+        }
+      }
+      ctx.globalAlpha=1;
+      x+=w+rand()*5;
+    }
+  }
+  rect(0,672,960,408,gradient(672,1030,["#233351","#0b1c34","#090f20"]));
+  for(let i=0;i<126;i++){
+    const x=rand()*960, r=1+rand()*4, c=palette[Math.floor(rand()*6)];
+    lamp(x,658+rand()*15,r,c);
+    const depth=40+rand()*290;
+    for(let j=0;j<depth;j+=2+rand()*6){
+      ctx.globalAlpha=(1-j/depth)*rand()*.58;
+      rect(x+(rand()-.6)*(j*.15+9),678+j,rand()*(r*2+j*.065),1+rand()*2,c);
+    }
+    ctx.globalAlpha=1;
+  }
+  // Defocused near-bank lights.
+  for(let i=0;i<58;i++){
+    const x=rand()*960,y=800+rand()*183,r=2+rand()**3*16,c=palette[Math.floor(rand()*6)];
+    glow(ctx,x,y,r*3,c,.35);ctx.globalAlpha=.62;
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();ctx.globalAlpha=1;
+  }
+  // Focus the lens on the rain, leaving a soft city beyond the glass.
+  ctx.filter="blur(1.7px)";
+  ctx.drawImage(city,0,0);
+  ctx.filter="none";
+  const bead=document.createElement("canvas");
+  bead.width=28;bead.height=36;
+  const pen=bead.getContext("2d");
+  const lens=pen.createRadialGradient(13,11,1,14,18,14);
+  ["#08183222","#0307179c","#80caff77","#defbffd9","#0a0c16b0"].forEach((v,i)=>lens.addColorStop(i*.25,v));
+  pen.fillStyle=lens;pen.beginPath();pen.ellipse(14,18,12,15,0,0,Math.PI*2);pen.fill();
+  pen.fillStyle="#eefaff";pen.beginPath();pen.ellipse(10,9,3,1.5,-.7,0,Math.PI*2);pen.fill();
+  for(let i=0;i<2550;i++){
+    const r=1+rand()**4*9;
+    ctx.globalAlpha=.16+rand()*.51;
+    ctx.drawImage(bead,rand()*960,rand()*1080,r,r*1.26);
+  }
+  ctx.globalAlpha=1;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const lite=typeof bufferedCues!=="undefined" && bufferedCues;
+  const drops=Array.from({length:lite?23:46},()=>({
+    x:rand()*960,y:rand()*1080,r:5+rand()*8,s:rand()*6.28,trail:[],speed:26+rand()*103
+  }));
+  rain.scale(glass.width/960,glass.height/1080);
+  let last=0;
+  return function paint(now) {
+    if(reduced.matches || document.hidden || !element("welcome").hidden || now-last<(lite?80:40)) return;
+    const dt=Math.min(.12,(now-last)/1000);last=now;
+    rain.clearRect(0,0,960,1080);
+    for(const light of lights){
+      glow(rain,light.x,light.y,light.r*5,light.color,.31+.29*Math.sin(now*.0018+light.x));
+    }
+    for(const d of drops){
+      const pulse=Math.sin(now*.0024+d.s)+.38*Math.sin(now*.008+d.x);
+      const dy=d.speed*dt*(.07+Math.max(0,pulse)*1.45);
+      d.y+=dy;
+      d.x+=Math.sin(d.y*.09+d.s)*dy*.095;
+      if(d.y>1095){d.y=-15;d.x=rand()*960;d.trail.length=0}
+      if(!d.trail.length || d.y-d.trail[0].y>2) d.trail.unshift({x:d.x,y:d.y});
+      if(d.trail.length>17)d.trail.pop();
+      if(d.trail.length>1){
+        const sheen=rain.createLinearGradient(0,d.trail[d.trail.length-1].y,0,d.y);
+        sheen.addColorStop(0,"#a8dcff00");sheen.addColorStop(1,"#d1f2ffbe");
+        rain.beginPath();rain.moveTo(d.x,d.y);
+        for(const pt of d.trail)rain.lineTo(pt.x,pt.y);
+        rain.strokeStyle=sheen;rain.lineWidth=d.r*.24;rain.stroke();
+      }
+      rain.drawImage(bead,d.x-d.r*.5,d.y-d.r*.7,d.r,d.r*(1.38+dy*.04));
+    }
+  };
+}
+
 function paintRoom(slug) {
+  syncLivingRoom();
   document.querySelectorAll("#rooms .room").forEach(room => {
     const lit = room.dataset.style === slug;
     if (lit) room.classList.toggle("mirrored", document.body.classList.contains("deckRight"));
@@ -1398,6 +1538,8 @@ const beatLayer = element("beatLight");
 function resetBeatLighting(media) {
   resetMeters();
   beatTrack = media.contentId;
+  livingRoomEnabled = media.customData?.livingRoom === true;
+  syncLivingRoom();
   smokeEnabled = media.customData?.smoke === true;
   document.body.classList.toggle("groovesUnlit", media.customData?.grooveLighting === false);
   mirrorBallEnabled = media.customData?.mirrorBall !== false;
@@ -1421,6 +1563,10 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
     element("vuPanel").hidden=false;
   }
   beatMode = data.mode;
+  if (typeof data.livingRoom === "boolean" && data.livingRoom !== livingRoomEnabled) {
+    livingRoomEnabled = data.livingRoom;
+    syncLivingRoom();
+  }
   smokeEnabled = data.smoke === true;
   if (typeof data.showPartyQr === "boolean" && data.showPartyQr !== showPartyQr) {
     showPartyQr = data.showPartyQr;
@@ -1569,6 +1715,7 @@ function render(now) {
   if (stage === "intro") speed = ease((cueTime-2.82)/0.42);
   spinPlatter(speed,elapsed);
   requestAnimationFrame(render);
+  if (rainyWindow && livingRoomEnabled && document.body.dataset.deck === "modern") rainyWindow(now);
 }
 // A sender can check the receiver's actual artwork and animation during device testing.
 const statusChannel = "urn:x-cast:local.mp3android.vinyl.status";
