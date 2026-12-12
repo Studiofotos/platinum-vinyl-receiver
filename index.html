@@ -587,10 +587,33 @@ body.nightclub:not(.deckRight) #underground{transform:translateX(1.92308%) scale
  .nightclub.ultimateLive #underground .glint{display:block;position:absolute;left:22%;bottom:3%;width:13%;height:23%;background:radial-gradient(ellipse 4% 5%,white,transparent),radial-gradient(ellipse 50% 1%,#fff,transparent),radial-gradient(ellipse closest-side,#64dcffbe,transparent);animation:clubSnap 17s linear infinite}
  @keyframes clubSnap{0%,42%,44%,100%{opacity:0}42.25%{opacity:.87}}
 }
+/* The cabinet and its CRT share coordinates in the 1672 by 941 room. */
+#arcadeHall {display:none;position:absolute;inset:0 0 0 -4.55%;background:none center/100% 100% no-repeat}
+body.arcade #arcadeHall {display:block}
+body.arcade:not(.deckRight) #arcadeHall {left:0;right:-4.55%;transform:scaleX(-1)}
+body[data-finish="green"] {--coin:#18ffa3}
+body[data-finish="red"] {--coin:#ff374a}
+body[data-finish="blue"] {--coin:#31baff}
+body[data-finish="yellow"] {--coin:#ffce18}
+#arcadeHall:before {content:"";position:absolute;inset:0;background:radial-gradient(ellipse 14% 11% at 39% 96%,var(--coin),transparent),radial-gradient(ellipse 25% 35% at 40% 3%,var(--coin),transparent);opacity:.38;mix-blend-mode:screen}
+#arcadeHall:after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 2%,#030520d6 9%,#03052077 26%,transparent 32%)}
+#arcadeGame {position:absolute;left:34.43%;top:44.75%;width:9.33%;height:12.44%;border-radius:8%;image-rendering:pixelated;background:#03071c;box-shadow:0 0 1.8vw -.55vw var(--coin)}
+#arcadeHall .rail{position:absolute;left:31.94%;top:33.4%;width:13.9%;height:7.2%;border-radius:.23vw;border-bottom:.12vw solid var(--coin);box-shadow:0 .4vw .95vw -.35vw var(--coin)}
+body.arcade #info{width:22.6vw;left:auto;right:4.5vw;text-shadow:0 1px 5px #000,0 0 1vw #010212}
+body.arcade.deckRight #info{left:4.5vw;right:auto}
+body.arcade #brand{color:#fff;text-shadow:0 0 .45vw #000,0 0 .85vw var(--coin)}
+body.arcade #brand svg{filter:drop-shadow(0 0 .28vw var(--coin))}
+body.arcade #lighting:before{opacity:.12}
+body.arcade #beatLight{background:radial-gradient(ellipse 56% 22% at 50% 104%,var(--coin),transparent);mix-blend-mode:screen}
+body.arcade #clubScene{display:none}
+body.arcade #stageFog{opacity:.26}
+body.arcade #leaningSleeve{--board-overhang:-2.45vw;top:11.9vh}
+body.arcade .sleeveRack span{white-space:nowrap;font-size:1.28vh;letter-spacing:.045em}
 </style>
 <link rel="stylesheet" href="classic-library.css">
 <link rel="stylesheet" href="underground.css">
-<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="underground"><i class="driver"></i><i class="driver"></i><i class="driver"></i><i class="laser"></i><i class="laser red"></i><i class="glint"></i></div><div id="hearth"><div id="firelight"></div><canvas id="firebox" width="144" height="162"></canvas></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
+<link rel="stylesheet" href="arcade.css">
+<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="arcadeHall"><i class="rail"></i><canvas id="arcadeGame" width="96" height="72"></canvas></div><div id="underground"><i class="driver"></i><i class="driver"></i><i class="driver"></i><i class="laser"></i><i class="laser red"></i><i class="glint"></i></div><div id="hearth"><div id="firelight"></div><canvas id="firebox" width="144" height="162"></canvas></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
 <div id="lighting" aria-hidden="true"><div id="clubScene"><i></i><i></i></div><div id="mirrorReflections"></div><div id="stageFog"></div><div id="beatLight"></div></div>
 <div id="mirrorFixture" aria-hidden="true"><div id="mirrorSphere"></div></div>
 <header id="brand"><svg viewBox="0 0 40 44" aria-hidden="true">
@@ -707,5 +730,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 </main>
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.32"></script>
+<script src="receiver.js?v=80.33"></script>
 </html>
