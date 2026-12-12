@@ -217,59 +217,43 @@ function createHearth() {
     return (field[top+left]*(1-a)+field[top+right]*a)*(1-b)
       +(field[bottom+left]*(1-a)+field[bottom+right]*a)*b;
   }
-  // Charred bark, splits and coal bed stay in place while the embers breathe.
-  const logs = document.createElement("canvas");
-  logs.width=w; logs.height=h;
-  const wood=logs.getContext("2d");
-  function log(x,y,size,angle) {
-    wood.save();wood.translate(x,y);wood.rotate(angle);
-    const bark=wood.createLinearGradient(0,-6,0,6);
-    ["#ff9b37","#722516","#210d08","#090709","#531306"].forEach((v,i)=>bark.addColorStop(i/4,v));
-    wood.fillStyle=bark;wood.fillRect(0,-6,size,12);
-    for(let i=0;i<130;i++){
-      wood.fillStyle=random()<.14?"#ff7b13":"#080403b0";
-      wood.fillRect(random()*(size-8),random()*11-5,1+random()*7,.25+random());
-    }
-    wood.restore();
-  }
-  log(12,86,80,-.18);log(91,78,59,.13);log(44,71,79,.24);
-  for(let i=0;i<460;i++){
-    wood.fillStyle=["#1d0b08","#ff7721","#ffb035","#991904","#090403"][i%5];
-    wood.fillRect(random()*w,87+random()*9,random()*5,random()*3);
-  }
-  const fuel=Float32Array.from({length:w},(_,x)=>Math.sin(Math.PI*x/w)**.7*(.87+.13*Math.sin(x*.17)));
-  const embers=Array.from({length:14},()=>({x:random()*.72+.14,phase:random(),speed:.32+random()*.55}));
+  // Coordinates relative to the photographed grate. The diagonal front log
+  // occludes the base of the fire, except for two gaps in the coals.
+  const clamp = v=>Math.max(0,Math.min(1,v));
+  const lip=Float32Array.from({length:w},(_,x)=>{
+    const u=x/w;
+    return .80-.23*(u-.18)+.012*noise(x*.25,1)+.14*clamp((u-.72)*25);
+  });
+  const light=element("firelight");
   let last=-1000;
   return function paintFire(now) {
     if (document.hidden || !element("welcome").hidden || now-last<(bufferedCues?80:50) || (still.matches && last>=0)) return;
     last=now;
-    const t=now*.001;
-    const warmth=.68+.16*Math.sin(t*4.2)+.11*Math.sin(t*9.3)+.05*Math.sin(t*16.1);
+    const t=now*.001, warmth=.25+.48*noise(t*3,40)+.26*noise(t*11,70);
     for(let y=0;y<h;y++){
-      const height=(h-y)/h, rise=y*.047+t*2.7;
-      const wind=height*8*Math.sin(t*3+y*.093);
+      const v=y/h, rise=v*4+t*3.1;
+      const wind=(noise(rise*.7,t*.9)-.5)*.24;
       for(let x=0;x<w;x++){
-        const warp=wind+(noise(x*.047,rise)-.5)*22;
-        const u=(x+warp)*.069;
-        const heat=fuel[x]*(.22+.74*noise(u,rise*.55)+.34*noise(u*2.3,rise*1.6)+.13*noise(u*5,rise*3))
-          -height*.97+.08*warmth;
-        const glow=30*fuel[x]*(1-height)*warmth;
+        const u=x/w, height=lip[x]-v;
         const k=(y*w+x)*4;
-        rgb[k]=10+glow+Math.max(0,heat+.16)*640;
-        rgb[k+1]=5+glow*.22+Math.max(0,heat-.04)*510;
-        rgb[k+2]=4+Math.max(0,heat-.22)*265;
-        rgb[k+3]=255;
+        const gap=clamp(1-Math.abs(u-.48)*11)+clamp(1-Math.abs(u-.72)*16);
+        const mask=clamp(height*150+1)+gap*.42*clamp(1-Math.abs(v-.822)*14);
+        if(mask<=0){rgb[k+3]=0;continue;}
+        const curl=(noise(u*6,rise)-.5)*.12+(noise(u*14,rise*2.7)-.5)*.043;
+        const a=u+wind*Math.max(0,height)+curl;
+        const fuel=clamp(1-Math.abs(a-.48)*2.65);
+        const plume=noise(a*10,rise*.52)*.56+noise(a*19,rise*1.25)*.32+noise(a*41,rise*3)*.14;
+        const edge=clamp(Math.min(u,1-u)*10)*clamp(v*10);
+        const heat=(plume-.3)*.93+fuel*.31-Math.max(0,height)*1.13+.14*(warmth-.55);
+        const intensity=clamp(heat*4.8)*edge*clamp(fuel*4)*clamp(mask);
+        rgb[k]=255;
+        rgb[k+1]=65+heat*460;
+        rgb[k+2]=Math.max(0,heat-.33)*530;
+        rgb[k+3]=255*intensity;
       }
     }
     c.putImageData(pixels,0,0);
-    c.drawImage(logs,0,0);
-    for(const spark of embers){
-      const f=(t*spark.speed+spark.phase)%1;
-      c.globalAlpha=1-f;c.fillStyle="#ffdb72";
-      c.fillRect(w*spark.x+Math.sin(7*f+spark.x*24)*4,89-f*77,1,1.8);
-    }
-    c.globalAlpha=1;
-    element("firelight").style.opacity=warmth.toFixed(2);
+    light.style.opacity=warmth.toFixed(2);
   };
 }
 function syncLivingRoom() {
