@@ -622,6 +622,28 @@ body.arcade .sleeveRack span{white-space:nowrap;font-size:1.28vh;letter-spacing:
 .sleeveRack span{white-space:nowrap;font-size:min(1.28vh,.74vw);letter-spacing:.045em}
 body.partyFinished #cueLight,body.partyFinished #houseDimmer{display:none}
 @media(prefers-reduced-motion:reduce){#cueLight,#houseDimmer{display:none}}
+/* One private instant print replaces the queue during the opening bars. */
+#partyPrint{position:fixed;z-index:18;bottom:5vh;right:9vw;width:34vh;padding:1.55vh 1.55vh 1.9vh;
+ box-sizing:content-box;background:linear-gradient(116deg,#f9f4e8,#fffdf8 56%,#ece4d3);color:#242039;
+ box-shadow:0 .2vh .25vh #0006,0 1.4vh 3vh #0705128c,inset 0 0 0 .11vh #fff9;
+ pointer-events:none;transform-origin:50% 80%;--tilt:4deg;--slide:13vw;
+ animation:printArrive 15s both;text-shadow:none;text-align:center}
+.deckRight #partyPrint{right:auto;left:9vw;--tilt:-4deg;--slide:-13vw}
+#partyPrint[hidden],.controlsOpen #partyPrint,.partyFinished #partyPrint{display:none}
+.printOpen #upNext{visibility:hidden}
+#printFilm{background:#28232a;position:relative;overflow:hidden}
+#printFilm img{display:block;width:34vh;height:34vh;object-fit:cover}
+#printFilm:after{content:'';position:absolute;inset:0;background:linear-gradient(155deg,#ede5c9,#c4baaa 70%,#a7a5a1);
+ animation:printDevelop 3.2s ease-out both;box-shadow:inset 0 0 2vh #42352640}
+#printInk{font:4.7vh/1 SleeveHand,cursive;padding-top:1vh;overflow-wrap:anywhere;animation:printInk 1s 1.7s both}
+#printInk strong{display:block;font:inherit;color:#2c4161}
+@keyframes printDevelop{0%,15%{opacity:1}55%{opacity:.42}100%{opacity:0}}
+@keyframes printInk{from{opacity:0;transform:translateY(.6vh)}to{opacity:1;transform:none}}
+@keyframes printArrive{
+ 0%{opacity:0;transform:translate(var(--slide),10vh) rotate(0) scale(.8)}
+ 6%,93%{opacity:1;transform:rotate(var(--tilt))}
+ 100%{opacity:0;transform:translateY(6vh) rotate(var(--tilt))}}
+@media(prefers-reduced-motion:reduce){#partyPrint,#printInk,#printFilm:after{animation:none}#printFilm:after{opacity:0}}
 </style>
 <link rel="stylesheet" href="classic-library.css">
 <link rel="stylesheet" href="underground.css">
@@ -744,6 +766,7 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
   </aside>
 </main>
 <audio id="audio"></audio>
+<aside id="partyPrint" hidden><div id="printFilm"></div><div id="printInk"><span id="printMessage"></span><strong id="printGuest"></strong></div></aside>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.34"></script>
+<script src="receiver.js?v=80.35"></script>
 </html>
