@@ -110,6 +110,7 @@ if (typeof AudioContext === "function" && player.getBreakManager?.()?.setBreakCl
   player.getBreakManager().setBreakClipLoadInterceptor(playBufferedCue);
   player.setMessageInterceptor(cast.framework.messages.MessageType.STOP, request => {
     stopSound();
+    resetCinema();
     endSleeveFlight();
     hideLeaningSleeve(true);
     return request;
@@ -198,7 +199,7 @@ function paintKidsFinish(index) {
     {green:"#167158",red:"#a22c39",blue:"#215ca2",yellow:"#d4a624"}[name]);
 }
 // The waterfront and stationary beads are painted once. Only the glass moves.
-let livingRoomEnabled = false, fireplaceEnabled, clubEnabled = true, arcadeEnabled = true;
+let livingRoomEnabled = false, cueLayout, fireplaceEnabled, clubEnabled = true, arcadeEnabled = true;
 function applyRooms(data) {
   livingRoomEnabled = data.livingRoom === true;
   fireplaceEnabled = data.fireplace;
@@ -468,6 +469,7 @@ function paintRoom(slug) {
 }
 function setDeck(layout) {
   if (!["dj", "modern", "classic", "kids"].includes(layout.slug)) return;
+  cueLayout = layout;
   const changed = document.body.dataset.deck !== layout.slug;
   if (changed) {
     songOnSide = 1;
@@ -1675,6 +1677,7 @@ function updateClubScene(playing) {
 }
 const beatLayer = element("beatLight");
 function resetBeatLighting(media) {
+  cinematic = media.customData?.cinematic === true;
   resetMeters();
   beatTrack = media.contentId;
   applyRooms(media.customData || {});
@@ -1701,6 +1704,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
     element("vuPanel").hidden=false;
   }
   beatMode = data.mode;
+  if (typeof data.cinematic === "boolean") cinematic = data.cinematic;
   if (typeof data.livingRoom === "boolean" && (data.livingRoom !== livingRoomEnabled ||
       data.fireplace !== fireplaceEnabled || (data.nightclub !== false) !== clubEnabled || (data.arcade !== false) !== arcadeEnabled)) {
     applyRooms(data);
@@ -1814,6 +1818,50 @@ function showDedication(media) {
   }
   dedicationTimer = setTimeout(hideDedication, 15000);
 }
+// Follow the existing Cast break clock (including any DJ delay). The light
+// cannot start, seek, delay or otherwise control playback.
+const houseDimmer = element("houseDimmer"), cueLight = element("cueLight");
+let cinematic = false, houseLevel = 0, poolLevel = 0, holdTime = 0;
+function resetCinema() {
+  houseLevel = poolLevel = holdTime = 0;
+  houseDimmer.style.opacity = cueLight.style.opacity = "0";
+}
+function paintCinema(angle,elapsed) {
+  const running = stage === "outro" || (stage === "intro" && hasOutgoing);
+  if (!running && !houseLevel && !poolLevel) return;
+  if (!cinematic || lowMotion.matches || partyFinished || !element("welcome").hidden || !cueLayout) {
+    if (houseLevel || poolLevel) resetCinema();
+    return;
+  }
+  // Keep the room low between the two breaks, but release it if the queue ends.
+  const holding = stage === "parked" || stage === "waiting";
+  holdTime = holding ? holdTime + elapsed : 0;
+  let house = holding && holdTime < 3 && hasUpcoming ? houseLevel : 0;
+  let pool = 0;
+  if (stage === "outro") {
+    house = ease(cueTime/.83);
+    pool = ease((cueTime-.22)/.66)*(1-ease((cueTime-1.72)/.46));
+  } else if (stage === "intro" && hasOutgoing) {
+    // A skip may have no run-out. Leave the picture disc fully lit in flight.
+    house = 1-ease((cueTime-3.27)/.42);
+    pool = .86*ease((cueTime-2.53)/.41)*(1-ease((cueTime-3.29)/.37));
+  }
+  // Ramp from the last rendered value to avoid a flash on skips or short cues.
+  const approach = (a,b,step)=>a+Math.max(-step,Math.min(step,b-a));
+  const nextHouse = approach(houseLevel,house,elapsed*(house>houseLevel ? 2.4 : 4));
+  const nextPool = approach(poolLevel,pool,elapsed*5);
+  if (nextHouse !== houseLevel) houseDimmer.style.opacity = String(nextHouse);
+  if (nextPool !== poolLevel) cueLight.style.opacity = String(nextPool);
+  houseLevel=nextHouse;poolLevel=nextPool;
+  if (!poolLevel) return;
+  // Same local tip, lift and bearing as the 1536 by 1024 SVG, on either side.
+  const {pivotX,pivotY,armScale} = cueLayout;
+  const r=angle*Math.PI/180, y=134*(1-.037*(lastLift||0));
+  const xTip=pivotX-armScale*(35.5*Math.cos(r)+y*Math.sin(r));
+  const yTip=pivotY+armScale*(y*Math.cos(r)-35.5*Math.sin(r));
+  cueLight.firstElementChild.style.transform =
+    'translate3d('+(xTip/1536*50-25)+'%,'+(yTip/1024*50-25)+'%,0)';
+}
 function render(now) {
   const elapsed = lastFrame === undefined ? 0 : Math.min(0.1,(now-lastFrame)/1000);
   lastFrame = now;
@@ -1845,6 +1893,7 @@ function render(now) {
     lastPaintedArm = armAngle;
   }
   lastArmAngle = nextArmAngle;
+  paintCinema(armAngle,elapsed);
   if (stage === "music" || stage === "landed") applySleeveLighting();
   // Keep the platter's phase across media changes. Each Cast cue has its
   // own audio clock starting at zero, even when the platter is still turning.
