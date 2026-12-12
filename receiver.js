@@ -198,11 +198,12 @@ function paintKidsFinish(index) {
     {green:"#167158",red:"#a22c39",blue:"#215ca2",yellow:"#d4a624"}[name]);
 }
 // The waterfront and stationary beads are painted once. Only the glass moves.
-let livingRoomEnabled = false, fireplaceEnabled, clubEnabled = true;
+let livingRoomEnabled = false, fireplaceEnabled, clubEnabled = true, arcadeEnabled = true;
 function applyRooms(data) {
   livingRoomEnabled = data.livingRoom === true;
   fireplaceEnabled = data.fireplace;
   clubEnabled = data.nightclub !== false;
+  arcadeEnabled = data.arcade !== false;
   syncLivingRoom();
 }
 let rainyWindow;
@@ -262,7 +263,60 @@ function createHearth() {
     light.style.opacity=warmth.toFixed(2);
   };
 }
+// A small, independent pixel display. Only draw while the arcade is visible.
+let arcadeScreen;
+function createArcadeScreen() {
+  const panel=element("arcadeGame"), c=panel.getContext("2d");
+  if (!c) return null;
+  const still=matchMedia("(prefers-reduced-motion: reduce)");
+  const stars=Array.from({length:42},(_,i)=>[i*37%96,(i*i*13+17)%72,1+i%3]);
+  const ship=["0001000","0012100","0012100","1013101","1123211","1233321","1002001"];
+  const note=["001111","001001","001001","001011","011011","110000","110000"];
+  function sprite(shape,x,y,tint) {
+    const ink=["",tint,"#fffde4","#153477"];
+    for(let j=0;j<shape.length;j++)for(let i=0;i<shape[j].length;i++){
+      const n=+shape[j][i];
+      if(n){c.fillStyle=ink[n];c.fillRect(x+2*i,y+2*j,2,2)}
+    }
+  }
+  let last=-Infinity,finish="",clock=0,accent;
+  return function draw(now,playing) {
+    const name=document.body.dataset.finish;
+    if(document.hidden || !element("welcome").hidden) {last=-Infinity;return}
+    const moving=playing&&!still.matches;
+    if(name===finish && ((!moving&&last!==-Infinity)||now-last<(bufferedCues?100:66)))return;
+    if(name!==finish){
+      finish=name;accent=getComputedStyle(document.body).getPropertyValue("--coin").trim()||"#18ffa3";
+    }
+    if(moving&&Number.isFinite(last))clock+=Math.min(110,now-last)/1000;
+    last=now;
+    c.fillStyle="#040722";c.fillRect(0,0,96,72);
+    for(const [x,y,z] of stars){
+      c.fillStyle=["","#30408a","#809ffe","#f2faff"][z];
+      c.fillRect(x,(y+clock*z*12)%72|0,1+(z===3),1);
+    }
+    // A little rocket follows a falling melody, catching a note every two seconds.
+    const n=Math.floor(clock/2), f=clock/2-n;
+    const lane=i=>Math.round(47+29*Math.sin(i*2.19+.23));
+    const target=lane(n+1),ease=Math.min(1,f*1.35);
+    const x=Math.round(lane(n)+(target-lane(n))*ease*ease*(3-2*ease));
+    if(f<.84)sprite(note,target-6,Math.round(-12+f*62),accent);
+    else {
+      c.fillStyle=accent;
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,r=(f-.84)*142;
+        c.fillRect(Math.round(target+r*Math.cos(a)),Math.round(44+r*Math.sin(a)),2,2);
+      }
+    }
+    c.fillStyle="#ff7233";c.fillRect(x-2,60,4,4+Math.round(2*Math.sin(clock*25)));
+    sprite(ship,x-7,47,accent);
+    c.fillStyle="#04011629";for(let i=0;i<72;i+=3)c.fillRect(0,i,96,1);
+  };
+}
 function syncLivingRoom() {
+  const arcade = arcadeEnabled && document.body.dataset.deck === "kids";
+  document.body.classList.toggle("arcade",arcade);
+  if (arcade && !arcadeScreen) arcadeScreen=createArcadeScreen();
   document.body.classList.toggle("nightclub",clubEnabled && document.body.dataset.deck === "dj");
   const fireside = (fireplaceEnabled ?? livingRoomEnabled) && document.body.dataset.deck === "classic";
   if (fireside && !hearth) {
@@ -1648,7 +1702,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
   }
   beatMode = data.mode;
   if (typeof data.livingRoom === "boolean" && (data.livingRoom !== livingRoomEnabled ||
-      data.fireplace !== fireplaceEnabled || (data.nightclub !== false) !== clubEnabled)) {
+      data.fireplace !== fireplaceEnabled || (data.nightclub !== false) !== clubEnabled || (data.arcade !== false) !== arcadeEnabled)) {
     applyRooms(data);
   }
   smokeEnabled = data.smoke === true;
@@ -1763,6 +1817,8 @@ function showDedication(media) {
 function render(now) {
   const elapsed = lastFrame === undefined ? 0 : Math.min(0.1,(now-lastFrame)/1000);
   lastFrame = now;
+  if(arcadeScreen && document.body.classList.contains("arcade"))
+    arcadeScreen(now,stage==="music" && !audio.paused && !audio.ended);
   paintBeat(elapsed);
   paintMeters(elapsed);
   if ((stage === "intro" || stage === "outro") && cueMetrics) {
