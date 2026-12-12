@@ -563,9 +563,34 @@ body.fireside .classicLamp{opacity:.22}
 body.fireside #upNext{max-width:77%}
 body.fireside #info{text-shadow:0 2px 6px #000,0 0 1vw #000}
 @media(prefers-reduced-motion:reduce){#hearth{transition:none}}
+/* Underground. Mirror the room, never the neon lettering or the music UI. */
+#underground{display:none;position:absolute;inset:0 -1% 0 -3%;background:none center/100% 100% no-repeat}
+body.nightclub #underground{display:block}
+body.nightclub:not(.deckRight) #underground{transform:translateX(1.92308%) scaleX(-1)}
+#underground:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 6%,#030414c9 11%,#030414b0 25%,transparent 42%)}
+#underground .driver{position:absolute;left:2.1%;top:11.5%;width:8%;height:21%;border-radius:50%;background:radial-gradient(ellipse at 36% 50%,#060613 9%,#3ad9ff85 17%,#03132140 21%,#0002 50%,#58e2ff99 63%,transparent 69%);opacity:0}
+#underground .driver:nth-child(2){top:40%;filter:hue-rotate(134deg)}
+#underground .driver:nth-child(3){top:68%}
+.nightclub #brand{color:#fff3fb;text-shadow:0 0 .25vw white,0 0 .55vw #ff2184,0 0 1.4vw #ff006c;background:#11091bc9;border:.1vw solid #ff85bc;border-radius:.65vw;padding:.38vw .62vw;box-shadow:0 0 .7vw #ed156489,inset 0 0 .5vw #ff318b7a}
+.nightclub #brand svg{filter:drop-shadow(0 0 .3vw #21eaff)}
+.nightclub #info{text-shadow:0 2px 6px black,0 0 .7vw #000}
+.nightclub #beatLight{mix-blend-mode:normal;background:radial-gradient(ellipse at 50% 103%,#ec0d7370,transparent 48%),linear-gradient(90deg,#00d9ff30,transparent 20%,transparent 80%,#fb0b4d38)}
+#underground .laser,#underground .glint{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .nightclub.clubLive #brand{animation:tube 13s linear infinite}
+ @keyframes tube{0%,62%,63.5%,100%{opacity:1}62.5%{opacity:.68}}
+ .nightclub.clubLive #underground .laser{display:block;position:absolute;top:10%;left:28.4%;width:36%;height:110%;transform-origin:0 0;background:repeating-conic-gradient(from 147deg at top left,#63faffab 0deg,transparent .36deg,transparent 4deg);clip-path:polygon(0 0,100% 100%,0 100%);animation:soundSweep 8s ease-in-out infinite alternate;opacity:.19}
+ .nightclub.clubLive #underground .laser.red{left:41.1%;filter:hue-rotate(151deg);animation-delay:-5s;animation-duration:6.7s}
+ @keyframes soundSweep{from{transform:rotate(-8deg)}to{transform:rotate(38deg)}}
+ .nightclub.clubParty #underground .laser{opacity:.47}
+ .nightclub.ultimateLive #underground .laser{opacity:.74}
+ .nightclub.ultimateLive #underground .glint{display:block;position:absolute;left:22%;bottom:3%;width:13%;height:23%;background:radial-gradient(ellipse 4% 5%,white,transparent),radial-gradient(ellipse 50% 1%,#fff,transparent),radial-gradient(ellipse closest-side,#64dcffbe,transparent);animation:clubSnap 17s linear infinite}
+ @keyframes clubSnap{0%,42%,44%,100%{opacity:0}42.25%{opacity:.87}}
+}
 </style>
 <link rel="stylesheet" href="classic-library.css">
-<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="hearth"><div id="firelight"></div><canvas id="firebox" width="144" height="162"></canvas></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
+<link rel="stylesheet" href="underground.css">
+<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="underground"><i class="driver"></i><i class="driver"></i><i class="driver"></i><i class="laser"></i><i class="laser red"></i><i class="glint"></i></div><div id="hearth"><div id="firelight"></div><canvas id="firebox" width="144" height="162"></canvas></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
 <div id="lighting" aria-hidden="true"><div id="clubScene"><i></i><i></i></div><div id="mirrorReflections"></div><div id="stageFog"></div><div id="beatLight"></div></div>
 <div id="mirrorFixture" aria-hidden="true"><div id="mirrorSphere"></div></div>
 <header id="brand"><svg viewBox="0 0 40 44" aria-hidden="true">
@@ -682,5 +707,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 </main>
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.31"></script>
+<script src="receiver.js?v=80.32"></script>
 </html>
