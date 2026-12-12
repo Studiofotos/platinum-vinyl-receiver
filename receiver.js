@@ -915,7 +915,7 @@ function playVoteAnnouncement(ballot, media) {
     controller.abort();
     await context.close().catch(() => {});
     const current = player.getMediaInformation();
-    if (resumeAt !== undefined && current?.contentId === media.contentId && audio.paused &&
+    if (!latestInvite?.welcome && resumeAt !== undefined && current?.contentId === media.contentId && audio.paused &&
         !audio.ended && stage === "music") {
       // The Frame can keep its music decoder stalled after another audio source.
       // Reload the same item at its saved position to reacquire the output.
@@ -1001,7 +1001,12 @@ function updateWelcome(invite) {
   const panel = element("welcome");
   const welcome = invite?.welcome;
   const requestsOpen = !closesAt || closesAt > Date.now();
-  panel.hidden = !welcome?.name || !inviteQr || !requestsOpen || !audio.paused;
+  panel.hidden = !welcome?.name || !inviteQr || !requestsOpen;
+  // A rejoined receiver can still be playing media from the previous sender.
+  if (!panel.hidden && !audio.paused) {
+    player.pause();
+    audio.pause();
+  }
   if (panel.hidden) return;
   const signature = JSON.stringify([welcome, inviteQr, invite.label]);
   if (signature === welcomeSignature) return;
@@ -1039,7 +1044,10 @@ function updateWelcome(invite) {
     list.append(row);
   }
 }
-audio.addEventListener("playing", () => { element("welcome").hidden = true; });
+audio.addEventListener("playing", () => {
+  if (latestInvite?.welcome) updateWelcome(latestInvite);
+  else element("welcome").hidden = true;
+});
 function showInvite() {
   updateWelcome(latestInvite);
   updateLastOrdersSign();
@@ -1587,7 +1595,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.controls", event 
   if (typeof message === "string") {
     try { message = JSON.parse(message); } catch { return; }
   }
-  if (message?.type !== "RESUME_PLAYBACK") return;
+  if (message?.type !== "RESUME_PLAYBACK" || latestInvite?.welcome) return;
   const media = message.load?.media;
   const offset = message.positionSeconds;
   if (!media || !Number.isFinite(offset) || offset < 0 ||
