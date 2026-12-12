@@ -553,6 +553,9 @@ body.rainyNight .modernLamp{opacity:.42}
 /* Map the light and flames to the same 1672 x 941 library photograph. */
 #hearth{position:absolute;inset:0 5% 0 0;opacity:0;background:linear-gradient(90deg,transparent 90%,#130907),none center/100% 100% no-repeat;transition:opacity .55s}
 .fireside #hearth{opacity:1}
+/* Keep the fire and its reflection independent of saved party lighting. */
+body.fireside #lighting{display:none}
+body.fireside .classicLamp{opacity:.22}
 .fireside .room.lit{background:#130907!important}
 #hearth:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c070622,#0b0607ae 10%,#0b0607aa 25%,transparent 35%)}
 #firelight{position:absolute;inset:0;background:radial-gradient(ellipse 14% 27% at 38.6% 72%,#ff7b206b,transparent),radial-gradient(ellipse 18% 7% at 38% 99%,#ff82215c,transparent),radial-gradient(ellipse 21% 9% at 37% 45%,#ff902133,transparent);mix-blend-mode:screen}
