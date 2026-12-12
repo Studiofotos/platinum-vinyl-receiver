@@ -550,8 +550,18 @@ body.deckRight #lastOrdersSign {right:auto;left:2.8vw}
 body.rainyNight #info,body.rainyNight #brand{text-shadow:0 2px 5px #000,0 0 1.1vw #061021}
 body.rainyNight .modernLamp{opacity:.42}
 @media(prefers-reduced-motion:reduce){#penthouse{transition:none}}
+#hearth{position:absolute;left:37.5vw;bottom:1.9vh;width:17.2vw;height:21.5vh;opacity:0;transition:opacity .55s}
+.fireside #hearth{opacity:1}
+#firelight{position:absolute;inset:-95% -90% -45%;background:radial-gradient(ellipse at 50% 67%,#ffb32da1,#e7550980 26%,#cd440528 51%,transparent 69%);will-change:opacity}
+#fireplace{position:absolute;inset:5% 4% 4%;background:linear-gradient(90deg,#120c09,#704426 4%,#2d1913 9%,#100c0c 12%,#100c0c 88%,#492515 93%,#794225 97%,#150e0b);box-shadow:0 .45vh 1.2vh #000c,inset 0 .35vh .7vh #020100,inset 0 -.3vh .8vh #ffa34061}
+#hearth:before,#hearth:after{content:"";position:absolute;z-index:1;left:0;right:0;height:9%;background:linear-gradient(#a66535,#492918 15%,#25140b 55%,#7d4421 63%,#2c1307 81%,#080609);box-shadow:0 .5vh .8vh #0009;border-radius:.15vw}
+#hearth:before{top:0}
+#hearth:after{bottom:0;background:linear-gradient(90deg,#120e0c,#ff843a60,#160f0c),linear-gradient(#aa6735,#2b1e18 42%,#100b09 50%)}
+#firebox{position:absolute;left:11%;width:78%;top:12%;height:83%;border:.25vw solid #160f0a;border-radius:46% 46% 0 0 / 22% 22% 0 0;box-shadow:0 0 0 .09vw #b3814a,0 0 0 .38vw #241914,0 0 0 .44vw #694427}
+#fireplace:after{content:"";position:absolute;inset:79% 10% 1%;background:linear-gradient(transparent 27%,#9f4b24 29%,#100908 37% 47%,transparent 49%),repeating-linear-gradient(90deg,transparent 0 10%,#160e0a 10% 11.6%,#975023 11.6% 12.5%)}
+@media(prefers-reduced-motion:reduce){#hearth{transition:none}}
 </style>
-<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
+<div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="hearth"><div id="firelight"></div><div id="fireplace"><canvas id="firebox" width="160" height="96"></canvas></div></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
 <div id="lighting" aria-hidden="true"><div id="clubScene"><i></i><i></i></div><div id="mirrorReflections"></div><div id="stageFog"></div><div id="beatLight"></div></div>
 <div id="mirrorFixture" aria-hidden="true"><div id="mirrorSphere"></div></div>
 <header id="brand"><svg viewBox="0 0 40 44" aria-hidden="true">
@@ -668,5 +678,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 </main>
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.29"></script>
+<script src="receiver.js?v=80.30"></script>
 </html>
