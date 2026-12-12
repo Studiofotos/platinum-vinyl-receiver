@@ -198,7 +198,13 @@ function paintKidsFinish(index) {
     {green:"#167158",red:"#a22c39",blue:"#215ca2",yellow:"#d4a624"}[name]);
 }
 // The waterfront and stationary beads are painted once. Only the glass moves.
-let livingRoomEnabled = false;
+let livingRoomEnabled = false, fireplaceEnabled, clubEnabled = true;
+function applyRooms(data) {
+  livingRoomEnabled = data.livingRoom === true;
+  fireplaceEnabled = data.fireplace;
+  clubEnabled = data.nightclub !== false;
+  syncLivingRoom();
+}
 let rainyWindow;
 // The hearth paints only its small firebox. Keep the deck's animation independent.
 let hearth;
@@ -257,7 +263,8 @@ function createHearth() {
   };
 }
 function syncLivingRoom() {
-  const fireside = livingRoomEnabled && document.body.dataset.deck === "classic";
+  document.body.classList.toggle("nightclub",clubEnabled && document.body.dataset.deck === "dj");
+  const fireside = (fireplaceEnabled ?? livingRoomEnabled) && document.body.dataset.deck === "classic";
   if (fireside && !hearth) {
     try { hearth = createHearth(); } catch { hearth = null; }
   }
@@ -1591,7 +1598,24 @@ function paintMirrorBall(playing, pulse) {
     element("mirrorReflections").style.setProperty("--mirror-pulse",level/16);
   }
 }
+const drivers = document.querySelectorAll("#underground .driver");
+const lowMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let coneStep = -1;
+function paintBass(bass) {
+  // Use the sender's 50 ms low-pass samples. Only touch three small layers.
+  const gain = beatMode === "Ultimate Party" ? 1 : beatMode === "Party" ? .75 : .38;
+  const step = lowMotion.matches ? 0 : Math.round(Math.min(1,bass/205)*gain*16);
+  if (step === coneStep) return;
+  coneStep = step;
+  for (const driver of drivers) {
+    driver.style.transform = "scale(" + (.86+step*.014) + ")";
+    driver.style.opacity = String(step/18);
+  }
+}
 function updateClubScene(playing) {
+  const active = playing && document.body.classList.contains("nightclub") && beatMode !== "Off";
+  document.body.classList.toggle("clubLive",active);
+  document.body.classList.toggle("clubParty",active && beatMode === "Party");
   document.body.classList.toggle("ultimateLive",playing && beatMode === "Ultimate Party");
   document.body.classList.toggle("fogLive",playing && smokeEnabled);
 }
@@ -1599,8 +1623,7 @@ const beatLayer = element("beatLight");
 function resetBeatLighting(media) {
   resetMeters();
   beatTrack = media.contentId;
-  livingRoomEnabled = media.customData?.livingRoom === true;
-  syncLivingRoom();
+  applyRooms(media.customData || {});
   smokeEnabled = media.customData?.smoke === true;
   document.body.classList.toggle("groovesUnlit", media.customData?.grooveLighting === false);
   mirrorBallEnabled = media.customData?.mirrorBall !== false;
@@ -1624,9 +1647,9 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
     element("vuPanel").hidden=false;
   }
   beatMode = data.mode;
-  if (typeof data.livingRoom === "boolean" && data.livingRoom !== livingRoomEnabled) {
-    livingRoomEnabled = data.livingRoom;
-    syncLivingRoom();
+  if (typeof data.livingRoom === "boolean" && (data.livingRoom !== livingRoomEnabled ||
+      data.fireplace !== fireplaceEnabled || (data.nightclub !== false) !== clubEnabled)) {
+    applyRooms(data);
   }
   smokeEnabled = data.smoke === true;
   if (typeof data.showPartyQr === "boolean" && data.showPartyQr !== showPartyQr) {
@@ -1651,7 +1674,7 @@ receiver.addCustomMessageListener("urn:x-cast:local.mp3android.beat", event => {
   }
 });
 function paintBeat(elapsed) {
-  let target = 0;
+  let target = 0, bass = 0;
   const playing = stage === "music" && !audio.paused && !audio.ended && audio.readyState >= 2 &&
     !/vinyl-(intro|outro)-v/.test(audio.currentSrc);
   updateClubScene(playing);
@@ -1661,6 +1684,7 @@ function paintBeat(elapsed) {
     const samples = beatWindows.get(start);
     if (samples) {
       const i = Math.floor((ms-start)/50)*2;
+      bass = samples[i] || 0;
       let pulse = 0;
       for (let k = 0; k < 5; k++) {
         const j = i-2*k;
@@ -1672,6 +1696,7 @@ function paintBeat(elapsed) {
         (beatMode === "Ultimate Party" ? 1.18 : beatMode === "Party" ? .95 : .42);
     }
   }
+  paintBass(document.body.classList.contains("clubLive") ? bass : 0);
   paintMirrorBall(playing,beatOpacity);
   if (target === 0 && beatOpacity === 0) return;
   const blend = 1-Math.exp(-elapsed/(target>beatOpacity ? .055 : .19));
@@ -1776,7 +1801,7 @@ function render(now) {
   if (stage === "intro") speed = ease((cueTime-2.82)/0.42);
   spinPlatter(speed,elapsed);
   requestAnimationFrame(render);
-  if (hearth && livingRoomEnabled && document.body.dataset.deck === "classic") hearth(now);
+  if (hearth && document.body.classList.contains("fireside")) hearth(now);
   if (rainyWindow && livingRoomEnabled && document.body.dataset.deck === "modern") rainyWindow(now);
 }
 // A sender can check the receiver's actual artwork and animation during device testing.
