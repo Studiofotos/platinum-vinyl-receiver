@@ -1794,13 +1794,53 @@ function spinPlatter(speed,elapsed) {
 }
 let lastFrame;
 let lastCueFrame;
+let printToken = 0;
+function showPrint(media) {
+  const token = ++printToken;
+  const image = new Image();
+  const fallback = () => {
+    if (token !== printToken) return;
+    ++printToken;
+    clearTimeout(dedicationTimer);
+    showTextNote(media);
+  };
+  image.onerror = fallback;
+  image.onload = () => {
+    if (token !== printToken) return;
+    clearTimeout(dedicationTimer);
+    element("printFilm").replaceChildren(image);
+    element("printMessage").textContent = (media.customData.dedication || "").trim().slice(0,80);
+    element("printGuest").textContent = media.customData.guestName ? "— " + media.customData.guestName.slice(0,32) : "";
+    const print = element("partyPrint");
+    print.hidden = false;
+    document.body.classList.add("printOpen");
+    for (let size = 4.7; size >= 1.8; size -= .15) {
+      element("printInk").style.fontSize = size + "vh";
+      if (print.offsetHeight <= innerHeight * .515) break;
+    }
+    dedicationTimer = setTimeout(hideDedication, 15000);
+  };
+  dedicationTimer = setTimeout(fallback, 4000);
+  image.src = media.contentId.replace(/\/audio$/, "/polaroid");
+}
 let pendingDedication;
 let dedicationTimer;
 function hideDedication() {
+  ++printToken;
+  document.body.classList.remove("printOpen");
+  if (!element("partyPrint")) return;
+  element("partyPrint").hidden = true;
+  element("printFilm").replaceChildren();
+  element("printMessage").textContent = element("printGuest").textContent = "";
   clearTimeout(dedicationTimer);
   element("noteSleeve").hidden = true;
 }
 function showDedication(media) {
+  hideDedication();
+  if (element("partyPrint") && media.customData?.polaroid === true && /[/]audio$/.test(media.contentId)) return showPrint(media);
+  showTextNote(media);
+}
+function showTextNote(media) {
   const message = media.customData?.dedication?.trim();
   if (!message) return;
   const sleeve = element("noteSleeve");
