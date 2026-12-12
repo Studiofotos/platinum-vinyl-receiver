@@ -200,7 +200,84 @@ function paintKidsFinish(index) {
 // The waterfront and stationary beads are painted once. Only the glass moves.
 let livingRoomEnabled = false;
 let rainyWindow;
+// The hearth paints only its small firebox. Keep the deck's animation independent.
+let hearth;
+function createHearth() {
+  const panel = element("firebox"), c = panel.getContext("2d");
+  if (!c) return null;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const w = panel.width, h = panel.height;
+  const pixels = c.createImageData(w,h), rgb = pixels.data;
+  let seed = 924;
+  const random = () => (seed = Math.imul(seed,1664525)+1013904223 >>> 0) / 4294967296;
+  const field = Float32Array.from({length:65536}, random);
+  function noise(x,y) {
+    const i=Math.floor(x), j=Math.floor(y), a=x-i,b=y-j;
+    const top=(j&255)<<8, bottom=((j+1)&255)<<8, left=i&255,right=(i+1)&255;
+    return (field[top+left]*(1-a)+field[top+right]*a)*(1-b)
+      +(field[bottom+left]*(1-a)+field[bottom+right]*a)*b;
+  }
+  // Charred bark, splits and coal bed stay in place while the embers breathe.
+  const logs = document.createElement("canvas");
+  logs.width=w; logs.height=h;
+  const wood=logs.getContext("2d");
+  function log(x,y,size,angle) {
+    wood.save();wood.translate(x,y);wood.rotate(angle);
+    const bark=wood.createLinearGradient(0,-6,0,6);
+    ["#ff9b37","#722516","#210d08","#090709","#531306"].forEach((v,i)=>bark.addColorStop(i/4,v));
+    wood.fillStyle=bark;wood.fillRect(0,-6,size,12);
+    for(let i=0;i<130;i++){
+      wood.fillStyle=random()<.14?"#ff7b13":"#080403b0";
+      wood.fillRect(random()*(size-8),random()*11-5,1+random()*7,.25+random());
+    }
+    wood.restore();
+  }
+  log(12,86,80,-.18);log(91,78,59,.13);log(44,71,79,.24);
+  for(let i=0;i<460;i++){
+    wood.fillStyle=["#1d0b08","#ff7721","#ffb035","#991904","#090403"][i%5];
+    wood.fillRect(random()*w,87+random()*9,random()*5,random()*3);
+  }
+  const fuel=Float32Array.from({length:w},(_,x)=>Math.sin(Math.PI*x/w)**.7*(.87+.13*Math.sin(x*.17)));
+  const embers=Array.from({length:14},()=>({x:random()*.72+.14,phase:random(),speed:.32+random()*.55}));
+  let last=-1000;
+  return function paintFire(now) {
+    if (document.hidden || !element("welcome").hidden || now-last<(bufferedCues?80:50) || (still.matches && last>=0)) return;
+    last=now;
+    const t=now*.001;
+    const warmth=.68+.16*Math.sin(t*4.2)+.11*Math.sin(t*9.3)+.05*Math.sin(t*16.1);
+    for(let y=0;y<h;y++){
+      const height=(h-y)/h, rise=y*.047+t*2.7;
+      const wind=height*8*Math.sin(t*3+y*.093);
+      for(let x=0;x<w;x++){
+        const warp=wind+(noise(x*.047,rise)-.5)*22;
+        const u=(x+warp)*.069;
+        const heat=fuel[x]*(.22+.74*noise(u,rise*.55)+.34*noise(u*2.3,rise*1.6)+.13*noise(u*5,rise*3))
+          -height*.97+.08*warmth;
+        const glow=30*fuel[x]*(1-height)*warmth;
+        const k=(y*w+x)*4;
+        rgb[k]=10+glow+Math.max(0,heat+.16)*640;
+        rgb[k+1]=5+glow*.22+Math.max(0,heat-.04)*510;
+        rgb[k+2]=4+Math.max(0,heat-.22)*265;
+        rgb[k+3]=255;
+      }
+    }
+    c.putImageData(pixels,0,0);
+    c.drawImage(logs,0,0);
+    for(const spark of embers){
+      const f=(t*spark.speed+spark.phase)%1;
+      c.globalAlpha=1-f;c.fillStyle="#ffdb72";
+      c.fillRect(w*spark.x+Math.sin(7*f+spark.x*24)*4,89-f*77,1,1.8);
+    }
+    c.globalAlpha=1;
+    element("firelight").style.opacity=warmth.toFixed(2);
+  };
+}
 function syncLivingRoom() {
+  const fireside = livingRoomEnabled && document.body.dataset.deck === "classic";
+  if (fireside && !hearth) {
+    try { hearth = createHearth(); } catch { hearth = null; }
+  }
+  document.body.classList.toggle("fireside", fireside && !!hearth);
   const active = livingRoomEnabled && document.body.dataset.deck === "modern";
   if (active && !rainyWindow) {
     try { rainyWindow = createRainyWindow(); }
@@ -1715,6 +1792,7 @@ function render(now) {
   if (stage === "intro") speed = ease((cueTime-2.82)/0.42);
   spinPlatter(speed,elapsed);
   requestAnimationFrame(render);
+  if (hearth && livingRoomEnabled && document.body.dataset.deck === "classic") hearth(now);
   if (rainyWindow && livingRoomEnabled && document.body.dataset.deck === "modern") rainyWindow(now);
 }
 // A sender can check the receiver's actual artwork and animation during device testing.
