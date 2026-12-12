@@ -609,12 +609,26 @@ body.arcade #clubScene{display:none}
 body.arcade #stageFog{opacity:.26}
 body.arcade #leaningSleeve{--board-overhang:-2.45vw;top:11.9vh}
 body.arcade .sleeveRack span{white-space:nowrap;font-size:1.28vh;letter-spacing:.045em}
+/* A composited wash behind the controls, and a travelling pool on the deck. */
+#houseDimmer,#cueLight {pointer-events:none;opacity:0}
+#houseDimmer {position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,#040519ca,#02040eb8 62%,#020416ed)}
+#cueLight {position:absolute;top:0;left:0;width:100%;aspect-ratio:3/2;overflow:hidden;border-radius:1vw;z-index:1}
+#cueLight>i {position:absolute;left:-50%;top:-50%;width:200%;height:200%;
+  background:radial-gradient(ellipse 10% 12.5% at center,
+    #fffbe172 0%,#ffe4a740 26%,#ffe1a223 48%,#40291835 73%,#08071598 100%)}
+#cueLight>i:after {content:"";position:absolute;left:43.5%;bottom:49%;width:13%;height:54%;transform:skewX(-15deg);
+  transform-origin:bottom;background:linear-gradient(90deg,transparent,#ffedc518 23%,#fff5cf2d 54%,#ffe1a318 80%,transparent);
+  mask-image:linear-gradient(transparent 0%,black 60%,black 83%,transparent 100%)}
+.sleeveRack span{white-space:nowrap;font-size:min(1.28vh,.74vw);letter-spacing:.045em}
+body.partyFinished #cueLight,body.partyFinished #houseDimmer{display:none}
+@media(prefers-reduced-motion:reduce){#cueLight,#houseDimmer{display:none}}
 </style>
 <link rel="stylesheet" href="classic-library.css">
 <link rel="stylesheet" href="underground.css">
 <link rel="stylesheet" href="arcade.css">
 <div id="rooms" aria-hidden="true"><div class="room" data-style="modern" style="background-image:url(room-modern.jpg)"></div><div class="room" data-style="classic" style="background-image:url(room-classic.jpg)"></div><div class="room" data-style="dj" style="background-image:url(room-dj.jpg)"></div><div class="room" data-style="kids" style="background-image:url(room-kids.jpg)"></div><div id="arcadeHall"><i class="rail"></i><canvas id="arcadeGame" width="96" height="72"></canvas></div><div id="underground"><i class="driver"></i><i class="driver"></i><i class="driver"></i><i class="laser"></i><i class="laser red"></i><i class="glint"></i></div><div id="hearth"><div id="firelight"></div><canvas id="firebox" width="144" height="162"></canvas></div><div id="penthouse"><div id="cityWindow"><canvas id="skyline" width="960" height="1080"></canvas><canvas id="glass" width="720" height="810"></canvas></div></div></div>
 <div id="lighting" aria-hidden="true"><div id="clubScene"><i></i><i></i></div><div id="mirrorReflections"></div><div id="stageFog"></div><div id="beatLight"></div></div>
+<div id="houseDimmer" aria-hidden="true"></div>
 <div id="mirrorFixture" aria-hidden="true"><div id="mirrorSphere"></div></div>
 <header id="brand"><svg viewBox="0 0 40 44" aria-hidden="true">
   <defs><linearGradient id="silver" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#fff"/><stop offset=".45" stop-color="#929eae"/><stop offset=".7" stop-color="#eff1f4"/><stop offset="1" stop-color="#a1adbb"/></linearGradient></defs>
@@ -693,6 +707,7 @@ body.arcade .sleeveRack span{white-space:nowrap;font-size:1.28vh;letter-spacing:
   </g>
   <g id="pivot"><g id="arm"><ellipse id="cartridgeShadow" cx="-29" cy="135" rx="7" ry="3.6" fill="url(#cartridgePenumbra)" opacity=".47"/><image id="stylus" x="-40" y="-34" width="66" height="176"/></g></g>
 </svg>
+<div id="cueLight" aria-hidden="true"><i></i></div>
 <div id="leaningSleeve" aria-hidden="true"><div class="sleeve"></div><div class="sleeveRack"><span>Next record</span></div></div>
 <div id="stationFooter"><aside id="invite" hidden><img id="inviteQr" alt="Scan to request a song"><div><div id="requestHint" hidden>Last song in the queue. Choose what plays next.</div><strong id="inviteText">Scan to
 request
@@ -730,5 +745,5 @@ a song</strong><span id="inviteHost"></span></div></aside><aside id="approvalStr
 </main>
 <audio id="audio"></audio>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-<script src="receiver.js?v=80.33"></script>
+<script src="receiver.js?v=80.34"></script>
 </html>
